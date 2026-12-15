@@ -1,0 +1,375 @@
+const {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} = require("@firebase/rules-unit-testing");
+const { test, before, after, beforeEach } = require("node:test");
+const fs = require("node:fs");
+
+let testEnv;
+const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
+const ALICE_UID = "alice_warga_01";
+const BOB_UID = "bob_warga_02";
+const ADMIN_UID = "petugas_mekarsari_01";
+const ADMIN_EMAIL = "kelurahan.mekarsari2007@gmail.com";
+
+const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
+const emulatorPort = parseInt(emulatorPortStr, 10);
+
+before(async () => {
+  const rules = fs.readFileSync("./firestore.rules", "utf8");
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules,
+      host: emulatorHost,
+      port: emulatorPort,
+    },
+  });
+});
+
+after(async () => {
+  if (testEnv) {
+    await testEnv.cleanup();
+  }
+});
+
+beforeEach(async () => {
+  if (testEnv) {
+    await testEnv.clearFirestore();
+  }
+});
+
+test("Unauthenticated user: denied all reads and writes", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const now = new Date(Date.now() - 1000);
+
+  await assertFails(unauthDb.collection("citizen_profiles").doc(ALICE_UID).get());
+  await assertFails(unauthDb.collection("letter_requests").where("userId", "==", ALICE_UID).get());
+  await assertFails(unauthDb.collection("citizen_reports").where("userId", "==", ALICE_UID).get());
+
+  await assertFails(
+    unauthDb.collection("letter_requests").doc("req_unauth").set({
+      userId: ALICE_UID,
+      trackingCode: "LTR-2026-1111",
+      letterType: "DOMISILI",
+      applicantName: "Anonim",
+      nik: "3275011234560001",
+      rtRw: "RT 001 / RW 001",
+      phone: "081234567890",
+      purpose: "Keperluan administrasi",
+      ktpPhotoBase64: "A".repeat(120),
+      pengantarPhotoBase64: "B".repeat(120),
+      status: "DIAJUKAN",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+});
+
+test("CitizenProfile: owner CRUD succeeds, cross-user and list denied", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = new Date(Date.now() - 10000);
+
+  await assertSucceeds(
+    aliceDb.collection("citizen_profiles").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      fullName: "Siti Aminah",
+      nik: "3275011234560001",
+      rtRw: "RT 002 / RW 001",
+      address: "Jl. Melati No. 12, Mekarsari",
+      phone: "081298765432",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(aliceDb.collection("citizen_profiles").doc(ALICE_UID).get());
+  await assertSucceeds(
+    aliceDb.collection("citizen_profiles").doc(ALICE_UID).update({
+      phone: "081200001111",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  await assertFails(aliceDb.collection("citizen_profiles").get());
+  await assertFails(bobDb.collection("citizen_profiles").doc(ALICE_UID).get());
+  await assertFails(
+    bobDb.collection("citizen_profiles").doc(ALICE_UID).update({
+      phone: "081111111111",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});
+
+test("LetterRequest: citizen CRUD, cross-user denial, and verified admin processing", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const spoofedAdminDb = testEnv.authenticatedContext("spoof_uid", {
+    email: ADMIN_EMAIL,
+    email_verified: false,
+  }).firestore();
+  const created = new Date(Date.now() - 10000);
+
+  // Missing mandatory KTP or Pengantar RT/RW photos must fail
+  await assertFails(
+    aliceDb.collection("letter_requests").doc("req_no_photos").set({
+      userId: ALICE_UID,
+      trackingCode: "LTR-2026-0001",
+      letterType: "SKTM",
+      applicantName: "Siti Aminah",
+      nik: "3275011234560001",
+      rtRw: "RT 002 / RW 001",
+      phone: "081298765432",
+      purpose: "Pengajuan beasiswa sekolah anak",
+      status: "DIAJUKAN",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // SKU without mandatory usahaPhotoBase64 must fail
+  await assertFails(
+    aliceDb.collection("letter_requests").doc("req_sku_missing_usaha").set({
+      userId: ALICE_UID,
+      trackingCode: "LTR-2026-0002",
+      letterType: "SKU",
+      applicantName: "Siti Aminah",
+      nik: "3275011234560001",
+      rtRw: "RT 002 / RW 001",
+      phone: "081298765432",
+      purpose: "Pengajuan KUR warung sembako",
+      ktpPhotoBase64: "A".repeat(120),
+      pengantarPhotoBase64: "B".repeat(120),
+      status: "DIAJUKAN",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // SKU without mandatory SKU template fields must fail
+  await assertFails(
+    aliceDb.collection("letter_requests").doc("req_sku_missing_fields").set({
+      userId: ALICE_UID,
+      trackingCode: "LTR-2026-0003",
+      letterType: "SKU",
+      applicantName: "Siti Aminah",
+      nik: "3275011234560001",
+      rtRw: "RT 002 / RW 001",
+      phone: "081298765432",
+      purpose: "Pengajuan KUR warung sembako",
+      ktpPhotoBase64: "A".repeat(120),
+      pengantarPhotoBase64: "B".repeat(120),
+      usahaPhotoBase64: "C".repeat(120),
+      status: "DIAJUKAN",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Missing mandatory purpose must fail
+  await assertFails(
+    aliceDb.collection("letter_requests").doc("req_missing_purpose").set({
+      userId: ALICE_UID,
+      trackingCode: "LTR-2026-0004",
+      letterType: "DOMISILI",
+      applicantName: "Siti Aminah",
+      nik: "3275011234560001",
+      phone: "081298765432",
+      ktpPhotoBase64: "A".repeat(120),
+      pengantarPhotoBase64: "B".repeat(120),
+      status: "DIAJUKAN",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // SKU with all template fields, purpose, usahaPhotoBase64, and optionalPhotoBase64 (no rtRw/notes) succeeds
+  await assertSucceeds(
+    aliceDb.collection("letter_requests").doc("req_sku_ok").set({
+      userId: ALICE_UID,
+      trackingCode: "LTR-2026-4822",
+      letterType: "SKU",
+      applicantName: "Siti Aminah",
+      nik: "3275011234560001",
+      phone: "081298765432",
+      purpose: "Bank BJB",
+      birthPlaceDate: "Banjar, 14 Mei 1988",
+      gender: "Perempuan",
+      religion: "Islam",
+      maritalStatus: "Kawin",
+      occupation: "Wiraswasta",
+      address: "Jl. Tentara Pelajar No. 20 RT 002 / RW 001",
+      businessField: "Perdagangan Sembako",
+      ktpPhotoBase64: "A".repeat(120),
+      pengantarPhotoBase64: "B".repeat(120),
+      usahaPhotoBase64: "C".repeat(120),
+      optionalPhotoBase64: "D".repeat(120),
+      status: "DIAJUKAN",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Admin can set letterNumber and signerRole on req_sku_ok (without modifying citizen purpose)
+  await assertSucceeds(
+    adminDb.collection("letter_requests").doc("req_sku_ok").update({
+      letterNumber: "B/517/042/Kel.Mks/XII/2026",
+      signerRole: "KASI_EKBANG",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // General letter with short target purpose (e.g., BRI) and without rtRw or notes succeeds
+  await assertSucceeds(
+    aliceDb.collection("letter_requests").doc("req_dom_minimal").set({
+      userId: ALICE_UID,
+      trackingCode: "LTR-2026-4823",
+      letterType: "DOMISILI",
+      applicantName: "Siti Aminah",
+      nik: "3275011234560001",
+      phone: "081298765432",
+      purpose: "BRI",
+      ktpPhotoBase64: "A".repeat(120),
+      pengantarPhotoBase64: "B".repeat(120),
+      status: "DIAJUKAN",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("letter_requests").doc("req_001").set({
+      userId: ALICE_UID,
+      trackingCode: "LTR-2026-4821",
+      letterType: "SKTM",
+      applicantName: "Siti Aminah",
+      nik: "3275011234560001",
+      rtRw: "RT 002 / RW 001",
+      phone: "081298765432",
+      purpose: "Pengajuan beasiswa sekolah anak",
+      notes: "Mohon diproses segera",
+      ktpPhotoBase64: "A".repeat(120),
+      pengantarPhotoBase64: "B".repeat(120),
+      status: "DIAJUKAN",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Regular user must filter by userId; unfiltered list denied
+  await assertSucceeds(aliceDb.collection("letter_requests").where("userId", "==", ALICE_UID).get());
+  await assertFails(aliceDb.collection("letter_requests").get());
+
+  // Spoofed unverified admin email denied
+  await assertFails(spoofedAdminDb.collection("letter_requests").get());
+  await assertFails(
+    spoofedAdminDb.collection("letter_requests").doc("req_001").update({
+      status: "DIPROSES",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Regular user cannot self-promote status to SELESAI
+  await assertFails(
+    aliceDb.collection("letter_requests").doc("req_001").update({
+      status: "SELESAI",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Verified admin can list all requests and update status + notes
+  await assertSucceeds(adminDb.collection("letter_requests").get());
+  await assertSucceeds(
+    adminDb.collection("letter_requests").doc("req_001").update({
+      status: "DIPROSES",
+      notes: "Berkas sedang ditandatangani Lurah",
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("letter_requests").doc("req_001").update({
+      status: "SELESAI",
+      notes: "Surat selesai, silakan ambil di Loket 1",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Once DIPROSES/SELESAI, citizen cannot edit or delete
+  await assertFails(
+    aliceDb.collection("letter_requests").doc("req_001").update({
+      purpose: "Ubah setelah diproses",
+      notes: "",
+      phone: "081298765432",
+      rtRw: "RT 002 / RW 001",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+  await assertFails(aliceDb.collection("letter_requests").doc("req_001").delete());
+
+  // Cross-user access denied
+  await assertFails(bobDb.collection("letter_requests").doc("req_001").get());
+});
+
+test("CitizenReport: citizen create, adminNotes blocked for citizen, verified admin processes", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const created = new Date(Date.now() - 10000);
+
+  // Citizen cannot inject adminNotes on create
+  await assertFails(
+    aliceDb.collection("citizen_reports").doc("rep_bad").set({
+      userId: ALICE_UID,
+      ticketCode: "ADU-2026-1111",
+      category: "PENERANGAN",
+      title: "Lampu jalan padam",
+      location: "Jl. Mekarsari RT 001",
+      description: "Lampu jalan padam sejak malam tadi.",
+      urgency: "BIASA",
+      status: "TERKIRIM",
+      adminNotes: "Disetujui palsu",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("citizen_reports").doc("rep_001").set({
+      userId: ALICE_UID,
+      ticketCode: "ADU-2026-3041",
+      category: "PENERANGAN",
+      title: "Lampu jalan utama padam",
+      location: "Jl. Mekarsari Raya RT 003 / RW 002",
+      description: "Dua tiang lampu PJU padam sejak kemarin malam sehingga jalanan gelap.",
+      urgency: "MENDESAK",
+      status: "TERKIRIM",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Verified admin can list all reports and add adminNotes
+  await assertSucceeds(adminDb.collection("citizen_reports").get());
+  await assertSucceeds(
+    adminDb.collection("citizen_reports").doc("rep_001").update({
+      status: "DITINDAKLANJUTI",
+      adminNotes: "Petugas PJU sudah dijadwalkan hari ini pukul 14.00 WIB",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("citizen_reports").doc("rep_001").update({
+      status: "SELESAI",
+      adminNotes: "Lampu PJU sudah menyala kembali",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+});

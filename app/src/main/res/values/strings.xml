@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">LANTERA</string>
+    <string name="app_full_name">LANTERA Mekarsari</string>
+    <string name="app_tagline">Layanan Terpadu Kelurahan Mekarsari</string>
+    <string name="sign_in_with_google">Masuk dengan Google</string>
+    <string name="sign_out">Keluar Akun</string>
+    <string name="nav_home">Beranda</string>
+    <string name="nav_letters">Surat</string>
+    <string name="nav_reports">Pengaduan</string>
+    <string name="nav_history">Riwayat</string>
+    <string name="nav_profile">Profil</string>
+</resources>

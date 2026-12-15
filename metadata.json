@@ -1,0 +1,6 @@
+{
+  "name": "LANTERA",
+  "description": "Aplikasi Pelayanan Terpadu Kelurahan Mekarsari untuk pengajuan surat, pengaduan warga, informasi layanan, dan berita desa.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

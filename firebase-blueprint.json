@@ -1,0 +1,274 @@
+{
+  "entities": {
+    "CitizenProfile": {
+      "title": "CitizenProfile",
+      "description": "Profil identitas warga Kelurahan Mekarsari untuk mempercepat pengisian formulir layanan.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID pemilik profil."
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Nama lengkap warga."
+        },
+        "nik": {
+          "type": "string",
+          "description": "Nomor Induk Kependudukan (opsional, 16 digit jika diisi)."
+        },
+        "rtRw": {
+          "type": "string",
+          "description": "Wilayah RT/RW domisili di Kelurahan Mekarsari."
+        },
+        "address": {
+          "type": "string",
+          "description": "Alamat lengkap tempat tinggal."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Nomor telepon atau WhatsApp aktif."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan profil dari FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir dari FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "fullName", "createdAt", "updatedAt"]
+    },
+    "LetterRequest": {
+      "title": "LetterRequest",
+      "description": "Permohonan surat pengantar dan keterangan administrasi Kelurahan Mekarsari.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID pemohon."
+        },
+        "trackingCode": {
+          "type": "string",
+          "description": "Kode pelacakan pengajuan surat (contoh: LTR-2026-1042)."
+        },
+        "letterType": {
+          "type": "string",
+          "enum": [
+            "SKTM",
+            "DOMISILI",
+            "SKU",
+            "PENGANTAR_KTP_KK",
+            "BELUM_MENIKAH",
+            "PENGANTAR_SKCK"
+          ],
+          "description": "Jenis surat layanan Kelurahan Mekarsari."
+        },
+        "applicantName": {
+          "type": "string",
+          "description": "Nama lengkap pemohon sesuai KTP."
+        },
+        "nik": {
+          "type": "string",
+          "description": "NIK 16 digit pemohon."
+        },
+        "rtRw": {
+          "type": "string",
+          "description": "RT dan RW pemohon."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Nomor WhatsApp/telepon yang dapat dihubungi."
+        },
+        "purpose": {
+          "type": "string",
+          "description": "Keperluan pengajuan surat."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Catatan tambahan atau alasan pembatalan."
+        },
+        "birthPlaceDate": {
+          "type": "string",
+          "description": "Tempat dan tanggal lahir pemohon (wajib untuk SKU)."
+        },
+        "gender": {
+          "type": "string",
+          "description": "Jenis kelamin pemohon (wajib untuk SKU)."
+        },
+        "religion": {
+          "type": "string",
+          "description": "Agama pemohon (wajib untuk SKU)."
+        },
+        "maritalStatus": {
+          "type": "string",
+          "description": "Status perkawinan pemohon (wajib untuk SKU)."
+        },
+        "occupation": {
+          "type": "string",
+          "description": "Pekerjaan pemohon (wajib untuk SKU)."
+        },
+        "address": {
+          "type": "string",
+          "description": "Alamat lengkap tempat tinggal pemohon (wajib untuk SKU)."
+        },
+        "businessField": {
+          "type": "string",
+          "description": "Bidang usaha pemohon (wajib untuk SKU)."
+        },
+        "letterNumber": {
+          "type": "string",
+          "description": "Nomor surat resmi yang diisi petugas kelurahan."
+        },
+        "signerRole": {
+          "type": "string",
+          "enum": ["LURAH", "KASI_EKBANG"],
+          "description": "Pejabat penanda tangan yang dipilih petugas kelurahan."
+        },
+        "ktpPhotoBase64": {
+          "type": "string",
+          "description": "Foto e-KTP pemohon terkompresi (JPEG Base64, wajib)."
+        },
+        "pengantarPhotoBase64": {
+          "type": "string",
+          "description": "Foto surat pengantar RT/RW setempat terkompresi (JPEG Base64, wajib)."
+        },
+        "usahaPhotoBase64": {
+          "type": "string",
+          "description": "Foto tempat/aktivitas usaha terkompresi (JPEG Base64, wajib untuk SKU)."
+        },
+        "optionalPhotoBase64": {
+          "type": "string",
+          "description": "Foto dokumen pendukung tambahan terkompresi (JPEG Base64, opsional)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["DIAJUKAN", "DIPROSES", "SELESAI", "DIBATALKAN"],
+          "description": "Status pemrosesan permohonan surat."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pengajuan dari FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir dari FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "trackingCode",
+        "letterType",
+        "applicantName",
+        "nik",
+        "phone",
+        "purpose",
+        "ktpPhotoBase64",
+        "pengantarPhotoBase64",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CitizenReport": {
+      "title": "CitizenReport",
+      "description": "Laporan pengaduan dan aspirasi warga Kelurahan Mekarsari.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID pelapor."
+        },
+        "ticketCode": {
+          "type": "string",
+          "description": "Kode tiket laporan warga (contoh: ADU-2026-3819)."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "INFRASTRUKTUR",
+            "KEBERSIHAN",
+            "PENERANGAN",
+            "KEAMANAN",
+            "SOSIAL",
+            "ADMINISTRASI"
+          ],
+          "description": "Kategori pengaduan warga."
+        },
+        "title": {
+          "type": "string",
+          "description": "Judul singkat laporan."
+        },
+        "location": {
+          "type": "string",
+          "description": "Lokasi atau patokan RT/RW kejadian."
+        },
+        "description": {
+          "type": "string",
+          "description": "Uraian lengkap kondisi yang dilaporkan."
+        },
+        "urgency": {
+          "type": "string",
+          "enum": ["BIASA", "MENDESAK"],
+          "description": "Tingkat urgensi laporan."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["TERKIRIM", "DITINDAKLANJUTI", "SELESAI", "DIBATALKAN"],
+          "description": "Status tindak lanjut pengaduan."
+        },
+        "adminNotes": {
+          "type": "string",
+          "description": "Tanggapan atau catatan resmi petugas kelurahan."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pengiriman laporan dari FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir dari FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "ticketCode",
+        "category",
+        "title",
+        "location",
+        "description",
+        "urgency",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/citizen_profiles/{userId}": {
+      "schema": {
+        "$ref": "#/entities/CitizenProfile"
+      },
+      "description": "Menyimpan profil warga berdasarkan UID akun Google yang terautentikasi."
+    },
+    "/letter_requests/{requestId}": {
+      "schema": {
+        "$ref": "#/entities/LetterRequest"
+      },
+      "description": "Menyimpan riwayat pengajuan surat layanan warga Kelurahan Mekarsari."
+    },
+    "/citizen_reports/{reportId}": {
+      "schema": {
+        "$ref": "#/entities/CitizenReport"
+      },
+      "description": "Menyimpan riwayat pengaduan dan aspirasi warga Kelurahan Mekarsari."
+    }
+  }
+}

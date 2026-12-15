@@ -1,0 +1,211 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email' in request.auth.token &&
+         'email_verified' in request.auth.token &&
+         request.auth.token.email == 'kelurahan.mekarsari2007@gmail.com' &&
+         request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCitizenProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+             (!('nik' in data) || (data.nik is string && (data.nik.size() == 0 || data.nik.matches('^[0-9]{16}$')))) &&
+             (!('rtRw' in data) || (data.rtRw is string && data.rtRw.size() <= 30)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 200)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 25)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLetterRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.trackingCode is string && data.trackingCode.size() >= 5 && data.trackingCode.size() <= 30 &&
+             data.letterType in ['SKTM', 'DOMISILI', 'SKU', 'PENGANTAR_KTP_KK', 'BELUM_MENIKAH', 'PENGANTAR_SKCK'] &&
+             data.applicantName is string && data.applicantName.size() >= 2 && data.applicantName.size() <= 100 &&
+             data.nik is string && data.nik.matches('^[0-9]{16}$') &&
+             (!('rtRw' in data) || (data.rtRw is string && data.rtRw.size() <= 30)) &&
+             data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 25 &&
+             (!('purpose' in data) || (data.purpose is string && data.purpose.size() <= 500)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             (!('birthPlaceDate' in data) || (data.birthPlaceDate is string && data.birthPlaceDate.size() <= 80)) &&
+             (!('gender' in data) || (data.gender is string && data.gender.size() <= 25)) &&
+             (!('religion' in data) || (data.religion is string && data.religion.size() <= 30)) &&
+             (!('maritalStatus' in data) || (data.maritalStatus is string && data.maritalStatus.size() <= 30)) &&
+             (!('occupation' in data) || (data.occupation is string && data.occupation.size() <= 80)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 200)) &&
+             (!('businessField' in data) || (data.businessField is string && data.businessField.size() <= 150)) &&
+             (!('letterNumber' in data) || (data.letterNumber is string && data.letterNumber.size() <= 60)) &&
+             (!('signerRole' in data) || (data.signerRole in ['LURAH', 'KASI_EKBANG'])) &&
+             (!('ktpPhotoBase64' in data) || (data.ktpPhotoBase64 is string && data.ktpPhotoBase64.size() <= 220000)) &&
+             (!('pengantarPhotoBase64' in data) || (data.pengantarPhotoBase64 is string && data.pengantarPhotoBase64.size() <= 220000)) &&
+             (!('usahaPhotoBase64' in data) || (data.usahaPhotoBase64 is string && data.usahaPhotoBase64.size() <= 220000)) &&
+             (!('optionalPhotoBase64' in data) || (data.optionalPhotoBase64 is string && data.optionalPhotoBase64.size() <= 220000)) &&
+             data.status in ['DIAJUKAN', 'DIPROSES', 'SELESAI', 'DIBATALKAN'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCitizenReport(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.ticketCode is string && data.ticketCode.size() >= 5 && data.ticketCode.size() <= 30 &&
+             data.category in ['INFRASTRUKTUR', 'KEBERSIHAN', 'PENERANGAN', 'KEAMANAN', 'SOSIAL', 'ADMINISTRASI'] &&
+             data.title is string && data.title.size() >= 4 && data.title.size() <= 120 &&
+             data.location is string && data.location.size() >= 3 && data.location.size() <= 150 &&
+             data.description is string && data.description.size() >= 10 && data.description.size() <= 800 &&
+             data.urgency in ['BIASA', 'MENDESAK'] &&
+             data.status in ['TERKIRIM', 'DITINDAKLANJUTI', 'SELESAI', 'DIBATALKAN'] &&
+             (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 300)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, write: if false;
+    }
+
+    match /citizen_profiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'fullName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'nik', 'rtRw', 'address', 'phone', 'createdAt', 'updatedAt']) &&
+                       isValidCitizenProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidCitizenProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'nik', 'rtRw', 'address', 'phone', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /letter_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isValidLetterRequest(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'DIAJUKAN' &&
+                       incoming().ktpPhotoBase64 is string &&
+                       incoming().ktpPhotoBase64.size() >= 100 &&
+                       incoming().pengantarPhotoBase64 is string &&
+                       incoming().pengantarPhotoBase64.size() >= 100 &&
+                       (incoming().letterType != 'SKU' ||
+                        ('usahaPhotoBase64' in incoming() &&
+                         incoming().usahaPhotoBase64 is string &&
+                         incoming().usahaPhotoBase64.size() >= 100 &&
+                         'birthPlaceDate' in incoming() && incoming().birthPlaceDate is string && incoming().birthPlaceDate.size() >= 3 &&
+                         'gender' in incoming() && incoming().gender is string && incoming().gender.size() >= 3 &&
+                         'religion' in incoming() && incoming().religion is string && incoming().religion.size() >= 3 &&
+                         'maritalStatus' in incoming() && incoming().maritalStatus is string && incoming().maritalStatus.size() >= 3 &&
+                         'occupation' in incoming() && incoming().occupation is string && incoming().occupation.size() >= 2 &&
+                         'address' in incoming() && incoming().address is string && incoming().address.size() >= 5 &&
+                         'businessField' in incoming() && incoming().businessField is string && incoming().businessField.size() >= 2)) &&
+                       'purpose' in incoming() &&
+                       incoming().purpose is string &&
+                       incoming().purpose.size() >= 2 &&
+                       incoming().keys().hasAll(['userId', 'trackingCode', 'letterType', 'applicantName', 'nik', 'phone', 'purpose', 'ktpPhotoBase64', 'pengantarPhotoBase64', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'trackingCode', 'letterType', 'applicantName', 'nik', 'rtRw', 'phone', 'purpose', 'notes', 'birthPlaceDate', 'gender', 'religion', 'maritalStatus', 'occupation', 'address', 'businessField', 'ktpPhotoBase64', 'pengantarPhotoBase64', 'usahaPhotoBase64', 'optionalPhotoBase64', 'status', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isValidLetterRequest(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().trackingCode == existing().trackingCode &&
+                       incoming().letterType == existing().letterType &&
+                       (
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'letterNumber', 'signerRole', 'updatedAt'])) ||
+                         (existing().userId == request.auth.uid &&
+                          existing().status == 'DIAJUKAN' &&
+                          incoming().status == 'DIAJUKAN' &&
+                          (!('purpose' in incoming().diff(existing()).affectedKeys()) || (incoming().purpose is string && incoming().purpose.size() >= 2)) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['purpose', 'notes', 'phone', 'rtRw', 'updatedAt'])) ||
+                         (existing().userId == request.auth.uid &&
+                          existing().status == 'DIAJUKAN' &&
+                          incoming().status == 'DIBATALKAN' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       (isAdmin() || (existing().userId == request.auth.uid && existing().status in ['DIAJUKAN', 'DIBATALKAN']));
+    }
+
+    match /citizen_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isValidCitizenReport(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'TERKIRIM' &&
+                       incoming().keys().hasAll(['userId', 'ticketCode', 'category', 'title', 'location', 'description', 'urgency', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'ticketCode', 'category', 'title', 'location', 'description', 'urgency', 'status', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isValidCitizenReport(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().ticketCode == existing().ticketCode &&
+                       incoming().category == existing().category &&
+                       (
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt'])) ||
+                         (existing().userId == request.auth.uid &&
+                          existing().status == 'TERKIRIM' &&
+                          incoming().status == 'TERKIRIM' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'location', 'description', 'urgency', 'updatedAt'])) ||
+                         (existing().userId == request.auth.uid &&
+                          existing().status == 'TERKIRIM' &&
+                          incoming().status == 'DIBATALKAN' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       (isAdmin() || (existing().userId == request.auth.uid && existing().status in ['TERKIRIM', 'DIBATALKAN']));
+    }
+  }
+}
