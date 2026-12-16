@@ -80,6 +80,8 @@ import com.example.data.repository.LanteraRepository
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOut
 import com.example.ui.components.ActivityNotificationSheet
+import com.example.ui.components.DatabaseManagerSheet
+import com.example.ui.components.DatabaseSectionTab
 import com.example.ui.components.FloatingActivityPopupBanner
 import com.example.ui.screens.BerandaScreen
 import com.example.ui.screens.LayananSuratScreen
@@ -201,6 +203,7 @@ private fun LanteraAuthenticatedShell(
     var currentTab by rememberSaveable { mutableStateOf(LanteraTab.BERANDA) }
     var showStaffDesk by rememberSaveable(user.uid) { mutableStateOf(false) }
     var showNotificationSheet by remember { mutableStateOf(false) }
+    var databaseManagerTab by remember { mutableStateOf<DatabaseSectionTab?>(null) }
     var activeFloatingPopup by remember { mutableStateOf<ActivityNotificationItem?>(null) }
 
     var floatingNotificationsEnabled by remember {
@@ -309,11 +312,15 @@ private fun LanteraAuthenticatedShell(
         }
     }
 
-    BackHandler(enabled = showStaffDesk) {
+    BackHandler(enabled = databaseManagerTab != null) {
+        databaseManagerTab = null
+    }
+
+    BackHandler(enabled = databaseManagerTab == null && showStaffDesk) {
         showStaffDesk = false
     }
 
-    BackHandler(enabled = !showStaffDesk && currentTab != LanteraTab.BERANDA) {
+    BackHandler(enabled = databaseManagerTab == null && !showStaffDesk && currentTab != LanteraTab.BERANDA) {
         currentTab = LanteraTab.BERANDA
     }
 
@@ -335,7 +342,7 @@ private fun LanteraAuthenticatedShell(
                                     LanteraTab.SURAT -> "Layanan Surat"
                                     LanteraTab.PENGADUAN -> "Pengaduan Warga"
                                     LanteraTab.RIWAYAT -> "Riwayat & Lacak"
-                                    LanteraTab.PROFIL -> "Profil & Info Desa"
+                                    LanteraTab.PROFIL -> "Profil & Pengaturan"
                                 }
                             },
                             style = MaterialTheme.typography.titleLarge,
@@ -505,7 +512,15 @@ private fun LanteraAuthenticatedShell(
                                 onNavigateToLetters = { currentTab = LanteraTab.SURAT },
                                 onNavigateToReports = { currentTab = LanteraTab.PENGADUAN },
                                 onNavigateToHistory = { currentTab = LanteraTab.RIWAYAT },
-                                onNavigateToProfile = { currentTab = LanteraTab.PROFIL }
+                                onNavigateToProfile = { currentTab = LanteraTab.PROFIL },
+                                onNotifyActivity = { title, message ->
+                                    viewModel.pushExternalActivityNotification(
+                                        title = title,
+                                        message = message,
+                                        category = ActivityCategory.UMUM,
+                                        targetTabName = LanteraTab.BERANDA.name
+                                    )
+                                }
                             )
                             LanteraTab.SURAT -> LayananSuratScreen(
                                 defaultUserName = user.displayName ?: "",
@@ -531,67 +546,75 @@ private fun LanteraAuthenticatedShell(
                                 onNavigateToLetters = { currentTab = LanteraTab.SURAT },
                                 onNavigateToReports = { currentTab = LanteraTab.PENGADUAN }
                             )
-                            LanteraTab.PROFIL -> ProfilScreen(
-                                userName = user.displayName ?: "",
-                                userEmail = user.email ?: "",
-                                userPhotoUrl = user.photoUrl?.toString(),
-                                profileState = profileState,
-                                isSubmitting = isSubmitting,
-                                floatingNotificationsEnabled = floatingNotificationsEnabled,
-                                hasSystemNotificationPermission = hasSystemNotificationPermission,
-                                onToggleFloatingNotifications = { enabled ->
-                                    floatingNotificationsEnabled = enabled
-                                    LanteraNotificationHelper.setFloatingNotificationsEnabled(context, enabled)
-                                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                        !LanteraNotificationHelper.hasNotificationPermission(context)
-                                    ) {
-                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    } else if (enabled) {
+                            LanteraTab.PROFIL -> {
+                                val dbLettersCount = ((if (isStaffAccount) allLetterRequestsState else letterRequestsState) as? UiState.Success)?.data?.size ?: 0
+                                val dbReportsCount = ((if (isStaffAccount) allCitizenReportsState else citizenReportsState) as? UiState.Success)?.data?.size ?: 0
+                                ProfilScreen(
+                                    userName = user.displayName ?: "",
+                                    userEmail = user.email ?: "",
+                                    userPhotoUrl = user.photoUrl?.toString(),
+                                    profileState = profileState,
+                                    isSubmitting = isSubmitting,
+                                    floatingNotificationsEnabled = floatingNotificationsEnabled,
+                                    hasSystemNotificationPermission = hasSystemNotificationPermission,
+                                    lettersCount = dbLettersCount,
+                                    reportsCount = dbReportsCount,
+                                    isStaffAccount = isStaffAccount,
+                                    onOpenDatabaseManager = { tab -> databaseManagerTab = tab },
+                                    onToggleFloatingNotifications = { enabled ->
+                                        floatingNotificationsEnabled = enabled
+                                        LanteraNotificationHelper.setFloatingNotificationsEnabled(context, enabled)
+                                        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                            !LanteraNotificationHelper.hasNotificationPermission(context)
+                                        ) {
+                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else if (enabled) {
+                                            viewModel.pushExternalActivityNotification(
+                                                title = "Notifikasi Mengambang Diaktifkan",
+                                                message = "Pop-up aktivitas akan muncul untuk setiap pengajuan dan pembaruan status.",
+                                                category = ActivityCategory.UMUM,
+                                                targetTabName = LanteraTab.PROFIL.name
+                                            )
+                                        }
+                                    },
+                                    onRequestSystemNotificationPermission = {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else {
+                                            LanteraNotificationHelper.openNotificationSettings(context)
+                                        }
+                                    },
+                                    onOpenSystemNotificationSettings = {
+                                        LanteraNotificationHelper.openNotificationSettings(context)
+                                    },
+                                    onTestFloatingNotification = {
+                                        if (!floatingNotificationsEnabled) {
+                                            floatingNotificationsEnabled = true
+                                            LanteraNotificationHelper.setFloatingNotificationsEnabled(context, true)
+                                        }
                                         viewModel.pushExternalActivityNotification(
-                                            title = "Notifikasi Mengambang Diaktifkan",
-                                            message = "Pop-up aktivitas akan muncul untuk setiap pengajuan dan pembaruan status.",
+                                            title = "Uji Notifikasi Mengambang",
+                                            message = "Notifikasi pop-up LANTERA Kelurahan Mekarsari siap memberi kabar setiap aktivitas Anda.",
+                                            category = ActivityCategory.UMUM,
+                                            targetTabName = LanteraTab.RIWAYAT.name
+                                        )
+                                    },
+                                    onSaveProfile = { name, nik, rtRw, addr, phone, hasExisting ->
+                                        viewModel.saveCitizenProfile(name, nik, rtRw, addr, phone, hasExisting)
+                                    },
+                                    onCopiedMessage = { message ->
+                                        viewModel.pushExternalActivityNotification(
+                                            title = "Kontak Kelurahan Disalin",
+                                            message = message,
                                             category = ActivityCategory.UMUM,
                                             targetTabName = LanteraTab.PROFIL.name
                                         )
+                                    },
+                                    onSignOutClick = {
+                                        signOut(credentialManager = credentialManager, scope = scope)
                                     }
-                                },
-                                onRequestSystemNotificationPermission = {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    } else {
-                                        LanteraNotificationHelper.openNotificationSettings(context)
-                                    }
-                                },
-                                onOpenSystemNotificationSettings = {
-                                    LanteraNotificationHelper.openNotificationSettings(context)
-                                },
-                                onTestFloatingNotification = {
-                                    if (!floatingNotificationsEnabled) {
-                                        floatingNotificationsEnabled = true
-                                        LanteraNotificationHelper.setFloatingNotificationsEnabled(context, true)
-                                    }
-                                    viewModel.pushExternalActivityNotification(
-                                        title = "Uji Notifikasi Mengambang",
-                                        message = "Notifikasi pop-up LANTERA Kelurahan Mekarsari siap memberi kabar setiap aktivitas Anda.",
-                                        category = ActivityCategory.UMUM,
-                                        targetTabName = LanteraTab.RIWAYAT.name
-                                    )
-                                },
-                                onSaveProfile = { name, nik, rtRw, addr, phone, hasExisting ->
-                                    viewModel.saveCitizenProfile(name, nik, rtRw, addr, phone, hasExisting)
-                                },
-                                onCopiedMessage = { message ->
-                                    viewModel.pushExternalActivityNotification(
-                                        title = "Kontak Kelurahan Disalin",
-                                        message = message,
-                                        category = ActivityCategory.UMUM,
-                                        targetTabName = LanteraTab.PROFIL.name
-                                    )
-                                },
-                                onSignOutClick = {
-                                    signOut(credentialManager = credentialManager, scope = scope)
-                                }
-                            )
+                                )
+                            }
                         }
                     }
                 }
@@ -619,6 +642,44 @@ private fun LanteraAuthenticatedShell(
             onMarkAllRead = { viewModel.markAllNotificationsRead() },
             onClearAll = { viewModel.clearNotificationHistory() },
             onDismiss = { showNotificationSheet = false }
+        )
+    }
+
+    databaseManagerTab?.let { startTab ->
+        DatabaseManagerSheet(
+            initialTab = startTab,
+            userName = user.displayName ?: "",
+            userEmail = user.email ?: "",
+            isStaffAccount = isStaffAccount,
+            profileState = profileState,
+            lettersState = if (isStaffAccount) allLetterRequestsState else letterRequestsState,
+            reportsState = if (isStaffAccount) allCitizenReportsState else citizenReportsState,
+            isSubmitting = isSubmitting,
+            onUpdateLetterRecord = viewModel::updateLetterDatabaseRecord,
+            onDeleteLetterRecord = viewModel::deleteLetterRequest,
+            onUpdateReportRecord = viewModel::updateCitizenReportDatabaseRecord,
+            onDeleteReportRecord = viewModel::deleteCitizenReport,
+            onSaveProfile = { name, nik, rtRw, addr, phone, hasExisting, onSuccess ->
+                viewModel.saveCitizenProfile(
+                    fullName = name,
+                    nik = nik,
+                    rtRw = rtRw,
+                    address = addr,
+                    phone = phone,
+                    hasExistingProfile = hasExisting,
+                    onSuccess = onSuccess
+                )
+            },
+            onNotifyActivity = { title, message, isError ->
+                viewModel.pushExternalActivityNotification(
+                    title = title,
+                    message = message,
+                    category = ActivityCategory.UMUM,
+                    targetTabName = LanteraTab.PROFIL.name,
+                    isError = isError
+                )
+            },
+            onDismiss = { databaseManagerTab = null }
         )
     }
 }

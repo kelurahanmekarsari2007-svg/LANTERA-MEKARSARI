@@ -158,11 +158,24 @@ service cloud.firestore {
                        request.resource.data.letterType == existing().letterType &&
                        (
                          (isAdmin() &&
-                          request.resource.data.diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'letterNumber', 'signerRole', 'updatedAt'])) ||
+                          request.resource.data.diff(existing()).affectedKeys().hasOnly([
+                            'applicantName', 'nik', 'rtRw', 'phone', 'purpose', 'notes',
+                            'birthPlaceDate', 'gender', 'religion', 'maritalStatus',
+                            'occupation', 'address', 'domicileAddress', 'lingkungan',
+                            'studentName', 'studentNik', 'studentBirthPlaceDate',
+                            'studentGender', 'studentAddress', 'businessField',
+                            'letterNumber', 'signerRole', 'status', 'updatedAt'
+                          ])) ||
                          (existing().userId == request.auth.uid &&
                           existing().status == 'DIAJUKAN' &&
                           request.resource.data.status == 'DIAJUKAN' &&
-                          request.resource.data.diff(existing()).affectedKeys().hasOnly(['purpose', 'notes', 'phone', 'rtRw', 'updatedAt'])) ||
+                          request.resource.data.diff(existing()).affectedKeys().hasOnly([
+                            'applicantName', 'nik', 'rtRw', 'phone', 'purpose', 'notes',
+                            'birthPlaceDate', 'gender', 'religion', 'maritalStatus',
+                            'occupation', 'address', 'domicileAddress', 'lingkungan',
+                            'studentName', 'studentNik', 'studentBirthPlaceDate',
+                            'studentGender', 'studentAddress', 'businessField', 'updatedAt'
+                          ])) ||
                          (existing().userId == request.auth.uid &&
                           existing().status == 'DIAJUKAN' &&
                           request.resource.data.status == 'DIBATALKAN' &&
@@ -193,14 +206,13 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().ticketCode == existing().ticketCode &&
-                       incoming().category == existing().category &&
                        (
                          (isAdmin() &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt'])) ||
+                          incoming().diff(existing()).affectedKeys().hasOnly(['category', 'title', 'location', 'description', 'urgency', 'status', 'adminNotes', 'updatedAt'])) ||
                          (existing().userId == request.auth.uid &&
                           existing().status == 'TERKIRIM' &&
                           incoming().status == 'TERKIRIM' &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'location', 'description', 'urgency', 'updatedAt'])) ||
+                          incoming().diff(existing()).affectedKeys().hasOnly(['category', 'title', 'location', 'description', 'urgency', 'updatedAt'])) ||
                          (existing().userId == request.auth.uid &&
                           existing().status == 'TERKIRIM' &&
                           incoming().status == 'DIBATALKAN' &&

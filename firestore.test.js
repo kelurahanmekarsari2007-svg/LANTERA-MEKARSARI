@@ -503,3 +503,104 @@ test("CitizenReport: citizen create, adminNotes blocked for citizen, verified ad
     })
   );
 });
+
+test("Database editor: owner edits pending letter/report fields, admin edits full record fields", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const created = new Date(Date.now() - 10000);
+
+  await assertSucceeds(
+    aliceDb.collection("letter_requests").doc("req_edit_01").set({
+      userId: ALICE_UID,
+      trackingCode: "LTR-2026-8801",
+      letterType: "SKU",
+      applicantName: "Siti Aminah",
+      nik: "3275011234560001",
+      rtRw: "RT 002 / RW 001",
+      phone: "081298765432",
+      purpose: "Bank BJB",
+      birthPlaceDate: "Banjar, 14 Mei 1988",
+      gender: "Perempuan",
+      religion: "Islam",
+      maritalStatus: "Kawin",
+      occupation: "Wiraswasta",
+      address: "Jl. Tentara Pelajar No. 20 RT 002 / RW 001",
+      businessField: "Warung Sembako",
+      ktpPhotoBase64: "A".repeat(120),
+      pengantarPhotoBase64: "B".repeat(120),
+      usahaPhotoBase64: "C".repeat(120),
+      status: "DIAJUKAN",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Citizen owner can edit extended database fields while DIAJUKAN
+  await assertSucceeds(
+    aliceDb.collection("letter_requests").doc("req_edit_01").update({
+      applicantName: "Siti Aminah Putri",
+      businessField: "Warung Sembako & Kuliner",
+      purpose: "BRI Unit Mekarsari",
+      notes: "Revisi bidang usaha",
+      updatedAt: new Date(Date.now() - 900),
+    })
+  );
+
+  // Non-owner cannot edit
+  await assertFails(
+    bobDb.collection("letter_requests").doc("req_edit_01").update({
+      applicantName: "Pembajak",
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+
+  // Admin can edit citizen fields + official letterNumber/signerRole/status
+  await assertSucceeds(
+    adminDb.collection("letter_requests").doc("req_edit_01").update({
+      applicantName: "Siti Aminah Putri, S.E",
+      letterNumber: "B/517/099/Kel.Mks/XII/2026",
+      signerRole: "LURAH",
+      status: "SELESAI",
+      updatedAt: new Date(Date.now() - 600),
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("citizen_reports").doc("rep_edit_01").set({
+      userId: ALICE_UID,
+      ticketCode: "ADU-2026-9901",
+      category: "INFRASTRUKTUR",
+      title: "Jalan berlubang dekat pasar",
+      location: "Jl. Mekarsari RT 001 / RW 002",
+      description: "Lubang cukup dalam dan membahayakan pengendara motor.",
+      urgency: "BIASA",
+      status: "TERKIRIM",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Owner can edit report fields including category & urgency while TERKIRIM
+  await assertSucceeds(
+    aliceDb.collection("citizen_reports").doc("rep_edit_01").update({
+      category: "PENERANGAN",
+      title: "Jalan berlubang dan gelap malam hari",
+      urgency: "MENDESAK",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Admin can edit report content + status + adminNotes
+  await assertSucceeds(
+    adminDb.collection("citizen_reports").doc("rep_edit_01").update({
+      location: "Jl. Tentara Pelajar RT 001 / RW 002",
+      status: "DITINDAKLANJUTI",
+      adminNotes: "Tim lapangan sudah meninjau lokasi",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+});

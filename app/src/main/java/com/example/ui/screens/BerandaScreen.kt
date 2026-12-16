@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,18 +25,29 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,9 +63,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
@@ -65,6 +81,7 @@ import com.example.data.model.VillageAnnouncement
 import com.example.ui.components.AnnouncementDetailSheet
 import com.example.ui.components.OfficePhoto
 import com.example.ui.components.OfficePhotoPreviewDialog
+import com.example.ui.components.PbbReceivableSheet
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.mekarsariOfficePhotos
 import com.example.ui.viewmodel.UiState
@@ -81,10 +98,14 @@ fun BerandaScreen(
     onNavigateToLetters: () -> Unit,
     onNavigateToReports: () -> Unit,
     onNavigateToHistory: () -> Unit,
-    onNavigateToProfile: () -> Unit
+    onNavigateToProfile: () -> Unit,
+    onNotifyActivity: (title: String, message: String) -> Unit = { _, _ -> }
 ) {
+    val context = LocalContext.current
     var selectedAnnouncement by remember { mutableStateOf<VillageAnnouncement?>(null) }
     var previewPhoto by remember { mutableStateOf<OfficePhoto?>(null) }
+    var showPbbSheet by remember { mutableStateOf(false) }
+    var pbbQuickQuery by remember { mutableStateOf("") }
     val pagerState = rememberPagerState(pageCount = { mekarsariOfficePhotos.size })
 
     LaunchedEffect(pagerState) {
@@ -430,6 +451,43 @@ fun BerandaScreen(
                 }
             }
 
+            // PBB & Cek Desil Information Section
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "Cek Data PBB & Desil",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+
+                    PbbQuickLookupCard(
+                        query = pbbQuickQuery,
+                        onQueryChange = { pbbQuickQuery = it },
+                        onOpenPbbSearch = { showPbbSheet = true }
+                    )
+
+                    CekDesilPortalCard(
+                        onClick = {
+                            val portalUrl = "https://cekbansos.kemensos.go.id/"
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(portalUrl))
+                            runCatching {
+                                context.startActivity(intent)
+                            }.onSuccess {
+                                onNotifyActivity(
+                                    "Membuka Cek Desil Kemensos",
+                                    "Mengarahkan ke portal resmi cekbansos.kemensos.go.id untuk pengecekan desil."
+                                )
+                            }.onFailure {
+                                onNotifyActivity(
+                                    "Peramban Tidak Tersedia",
+                                    "Tidak dapat membuka cekbansos.kemensos.go.id di perangkat ini."
+                                )
+                            }
+                        }
+                    )
+                }
+            }
+
             // Announcements Header
             item {
                 Row(
@@ -487,6 +545,201 @@ fun BerandaScreen(
             photo = photo,
             onDismiss = { previewPhoto = null }
         )
+    }
+
+    if (showPbbSheet) {
+        PbbReceivableSheet(
+            initialQuery = pbbQuickQuery,
+            onCopiedNop = { record ->
+                onNotifyActivity(
+                    "NOP PBB Disalin",
+                    "NOP ${record.nop} (${record.taxpayerName}) disalin ke papan klip."
+                )
+            },
+            onDismiss = { showPbbSheet = false }
+        )
+    }
+}
+
+@Composable
+private fun PbbQuickLookupCard(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onOpenPbbSearch: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ReceiptLong,
+                        contentDescription = "Cek Piutang PBB",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Piutang PBB Kelurahan Mekarsari",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Data Tahun Pajak 2026 • 1.318 SPPT (Blok 001–018)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = { Text("Ketik Nama Wajib Pajak atau NOP...") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Cari Piutang PBB"
+                    )
+                },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Hapus kata kunci PBB"
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onOpenPbbSearch() }),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("beranda_pbb_quick_search_input")
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = onOpenPbbSearch,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("quick_action_pbb")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (query.isBlank()) "Lihat & Cari Piutang PBB" else "Cari di Data PBB"
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CekDesilPortalCard(
+    onClick: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .testTag("quick_action_cek_desil")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Public,
+                    contentDescription = "Cek Desil Kemensos",
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Cek Desil",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Terhubung ke cekbansos.kemensos.go.id untuk cek desil & bansos",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            FilledTonalButton(
+                onClick = onClick,
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.height(48.dp)
+            ) {
+                Text("Buka")
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                    contentDescription = "Buka situs Cek Bansos Kemensos",
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
     }
 }
 

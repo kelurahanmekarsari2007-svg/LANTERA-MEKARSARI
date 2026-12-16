@@ -828,6 +828,144 @@ class LanteraViewModel(
         }
     }
 
+    fun updateLetterDatabaseRecord(
+        requestId: String,
+        letterType: LetterType,
+        applicantName: String,
+        nik: String,
+        rtRw: String,
+        phone: String,
+        purpose: String,
+        notes: String?,
+        birthPlaceDate: String?,
+        gender: String?,
+        religion: String?,
+        maritalStatus: String?,
+        occupation: String?,
+        address: String?,
+        domicileAddress: String?,
+        lingkungan: String?,
+        studentName: String?,
+        studentNik: String?,
+        studentBirthPlaceDate: String?,
+        studentGender: String?,
+        studentAddress: String?,
+        businessField: String?,
+        letterNumber: String?,
+        signer: OfficialSigner?,
+        status: LetterStatus?,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_isSubmitting.value) return
+        viewModelScope.launch {
+            _isSubmitting.value = true
+            suppressDiffBriefly(requestId)
+            val result = repository.updateLetterDatabaseRecord(
+                requestId = requestId,
+                letterType = letterType,
+                applicantName = applicantName,
+                nik = nik,
+                rtRw = rtRw,
+                phone = phone,
+                purpose = purpose,
+                notes = notes,
+                birthPlaceDate = birthPlaceDate,
+                gender = gender,
+                religion = religion,
+                maritalStatus = maritalStatus,
+                occupation = occupation,
+                address = address,
+                domicileAddress = domicileAddress,
+                lingkungan = lingkungan,
+                studentName = studentName,
+                studentNik = studentNik,
+                studentBirthPlaceDate = studentBirthPlaceDate,
+                studentGender = studentGender,
+                studentAddress = studentAddress,
+                businessField = businessField,
+                isAdminEdit = isAdmin,
+                letterNumber = letterNumber,
+                signer = signer,
+                status = status
+            )
+            _isSubmitting.value = false
+            result.fold(
+                onSuccess = {
+                    emitActivityNotification(
+                        title = "Database Surat Diperbarui",
+                        message = "Data ${letterType.shortCode} atas nama ${applicantName.trim()} berhasil disimpan.",
+                        category = ActivityCategory.SURAT,
+                        targetTabName = "PROFIL"
+                    )
+                    _feedback.tryEmit(ActionFeedback.Success("Database surat berhasil diperbarui"))
+                    onSuccess()
+                },
+                onFailure = { error ->
+                    val errMsg = error.localizedMessage ?: "Gagal memperbarui data surat"
+                    emitActivityNotification(
+                        title = "Gagal Mengedit Database Surat",
+                        message = errMsg,
+                        category = ActivityCategory.SURAT,
+                        isError = true
+                    )
+                    _feedback.tryEmit(ActionFeedback.Error(errMsg))
+                }
+            )
+        }
+    }
+
+    fun updateCitizenReportDatabaseRecord(
+        reportId: String,
+        category: ReportCategory,
+        title: String,
+        location: String,
+        description: String,
+        urgency: ReportUrgency,
+        status: ReportStatus?,
+        adminNotes: String?,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_isSubmitting.value) return
+        viewModelScope.launch {
+            _isSubmitting.value = true
+            suppressDiffBriefly(reportId)
+            val result = repository.updateCitizenReportDatabaseRecord(
+                reportId = reportId,
+                category = category,
+                title = title,
+                location = location,
+                description = description,
+                urgency = urgency,
+                isAdminEdit = isAdmin,
+                status = status,
+                adminNotes = adminNotes
+            )
+            _isSubmitting.value = false
+            result.fold(
+                onSuccess = {
+                    emitActivityNotification(
+                        title = "Database Pengaduan Diperbarui",
+                        message = "Perubahan data laporan \"${title.trim()}\" berhasil disimpan.",
+                        category = ActivityCategory.PENGADUAN,
+                        targetTabName = "PROFIL"
+                    )
+                    _feedback.tryEmit(ActionFeedback.Success("Database pengaduan berhasil diperbarui"))
+                    onSuccess()
+                },
+                onFailure = { error ->
+                    val errMsg = error.localizedMessage ?: "Gagal memperbarui data pengaduan"
+                    emitActivityNotification(
+                        title = "Gagal Mengedit Pengaduan",
+                        message = errMsg,
+                        category = ActivityCategory.PENGADUAN,
+                        isError = true
+                    )
+                    _feedback.tryEmit(ActionFeedback.Error(errMsg))
+                }
+            )
+        }
+    }
+
     private companion object {
         const val TAG = "LanteraVM"
         const val STOP_TIMEOUT_MILLIS = 5000L

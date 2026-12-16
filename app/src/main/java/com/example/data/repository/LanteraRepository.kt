@@ -764,4 +764,240 @@ class LanteraRepository(
             Result.failure(e)
         }
     }
+
+    suspend fun updateLetterDatabaseRecord(
+        requestId: String,
+        letterType: LetterType,
+        applicantName: String,
+        nik: String,
+        rtRw: String,
+        phone: String,
+        purpose: String,
+        notes: String?,
+        birthPlaceDate: String?,
+        gender: String?,
+        religion: String?,
+        maritalStatus: String?,
+        occupation: String?,
+        address: String?,
+        domicileAddress: String?,
+        lingkungan: String?,
+        studentName: String?,
+        studentNik: String?,
+        studentBirthPlaceDate: String?,
+        studentGender: String?,
+        studentAddress: String?,
+        businessField: String?,
+        isAdminEdit: Boolean,
+        letterNumber: String?,
+        signer: OfficialSigner?,
+        status: LetterStatus?
+    ): Result<Unit> {
+        if (requestId.isBlank()) {
+            return Result.failure(IllegalArgumentException("ID surat tidak valid."))
+        }
+        val cleanName = applicantName.trim()
+        val cleanNik = nik.trim()
+        val cleanRtRw = rtRw.trim()
+        val cleanPhone = phone.trim()
+        val cleanPurpose = purpose.trim()
+        val cleanNotes = notes?.trim()?.take(300) ?: ""
+
+        if (cleanName.length !in 2..100) {
+            return Result.failure(IllegalArgumentException("Nama pemohon harus 2–100 karakter."))
+        }
+        if (!cleanNik.matches(Regex("^[0-9]{16}$"))) {
+            return Result.failure(IllegalArgumentException("NIK harus tepat 16 digit angka."))
+        }
+        if (cleanRtRw.length > 30) {
+            return Result.failure(IllegalArgumentException("RT / RW maksimal 30 karakter."))
+        }
+        if (cleanPhone.length !in 6..25) {
+            return Result.failure(IllegalArgumentException("Nomor WhatsApp/HP harus 6–25 karakter."))
+        }
+        if (cleanPurpose.length !in 2..500) {
+            return Result.failure(IllegalArgumentException("Keperluan surat minimal 2 karakter."))
+        }
+
+        val cleanBirth = birthPlaceDate?.trim()
+        val cleanGender = gender?.trim()
+        val cleanReligion = religion?.trim()
+        val cleanMarital = maritalStatus?.trim()
+        val cleanOccupation = occupation?.trim()
+        val cleanAddress = address?.trim()
+        val cleanDomicile = domicileAddress?.trim()
+        val cleanLingkungan = lingkungan?.trim()
+        val cleanStudentName = studentName?.trim()
+        val cleanStudentNik = studentNik?.trim()
+        val cleanStudentBirth = studentBirthPlaceDate?.trim()
+        val cleanStudentGender = studentGender?.trim()
+        val cleanStudentAddress = studentAddress?.trim()
+        val cleanBusiness = businessField?.trim()
+
+        if (letterType.requiresExtendedIdentity) {
+            if (cleanBirth.isNullOrBlank() || cleanBirth.length !in 3..80) {
+                return Result.failure(IllegalArgumentException("Tempat/Tgl. Lahir wajib diisi (3–80 karakter)."))
+            }
+            if (cleanGender.isNullOrBlank() || cleanGender.length !in 3..25) {
+                return Result.failure(IllegalArgumentException("Jenis Kelamin wajib diisi."))
+            }
+            if (cleanReligion.isNullOrBlank() || cleanReligion.length !in 3..30) {
+                return Result.failure(IllegalArgumentException("Agama wajib diisi."))
+            }
+            if (cleanMarital.isNullOrBlank() || cleanMarital.length !in 3..30) {
+                return Result.failure(IllegalArgumentException("Status Perkawinan wajib diisi."))
+            }
+            if (cleanOccupation.isNullOrBlank() || cleanOccupation.length !in 2..80) {
+                return Result.failure(IllegalArgumentException("Pekerjaan wajib diisi (2–80 karakter)."))
+            }
+            if (cleanAddress.isNullOrBlank() || cleanAddress.length !in 5..200) {
+                return Result.failure(IllegalArgumentException("Alamat wajib diisi (5–200 karakter)."))
+            }
+        }
+        if (letterType == LetterType.SKU && (cleanBusiness.isNullOrBlank() || cleanBusiness.length !in 2..150)) {
+            return Result.failure(IllegalArgumentException("Bidang usaha wajib diisi (2–150 karakter)."))
+        }
+        if (letterType == LetterType.DOMISILI) {
+            if (cleanDomicile.isNullOrBlank() || cleanDomicile.length !in 5..200) {
+                return Result.failure(IllegalArgumentException("Alamat domisili wajib diisi (5–200 karakter)."))
+            }
+            if (cleanLingkungan.isNullOrBlank() || cleanLingkungan.length !in 2..80) {
+                return Result.failure(IllegalArgumentException("Lingkungan domisili wajib diisi."))
+            }
+            if (cleanRtRw.length !in 2..30) {
+                return Result.failure(IllegalArgumentException("RT / RW domisili wajib diisi."))
+            }
+        }
+        if (letterType == LetterType.SKTM) {
+            if (cleanStudentName.isNullOrBlank() || cleanStudentName.length !in 2..100) {
+                return Result.failure(IllegalArgumentException("Nama siswa/anak wajib diisi."))
+            }
+            if (cleanStudentNik.isNullOrBlank() || !cleanStudentNik.matches(Regex("^[0-9]{16}$"))) {
+                return Result.failure(IllegalArgumentException("NIK siswa/anak harus tepat 16 digit angka."))
+            }
+            if (cleanStudentBirth.isNullOrBlank() || cleanStudentBirth.length !in 3..80) {
+                return Result.failure(IllegalArgumentException("Tempat/Tgl. Lahir siswa wajib diisi."))
+            }
+            if (cleanStudentGender.isNullOrBlank() || cleanStudentGender.length !in 3..25) {
+                return Result.failure(IllegalArgumentException("Jenis kelamin siswa wajib diisi."))
+            }
+            if (cleanStudentAddress.isNullOrBlank() || cleanStudentAddress.length !in 5..200) {
+                return Result.failure(IllegalArgumentException("Alamat siswa wajib diisi."))
+            }
+        }
+
+        var path = "letter_requests/$requestId"
+        return try {
+            requireUserId()
+            val docRef = db.collection("letter_requests").document(requestId)
+            path = docRef.path
+            val updates = mutableMapOf<String, Any>(
+                "applicantName" to cleanName,
+                "nik" to cleanNik,
+                "rtRw" to cleanRtRw,
+                "phone" to cleanPhone,
+                "purpose" to cleanPurpose,
+                "notes" to cleanNotes,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (letterType.requiresExtendedIdentity) {
+                updates["birthPlaceDate"] = cleanBirth!!
+                updates["gender"] = cleanGender!!
+                updates["religion"] = cleanReligion!!
+                updates["maritalStatus"] = cleanMarital!!
+                updates["occupation"] = cleanOccupation!!
+                updates["address"] = cleanAddress!!
+            }
+            if (letterType == LetterType.SKU) {
+                updates["businessField"] = cleanBusiness!!
+            }
+            if (letterType == LetterType.DOMISILI) {
+                updates["domicileAddress"] = cleanDomicile!!
+                updates["lingkungan"] = cleanLingkungan!!
+            }
+            if (letterType == LetterType.SKTM) {
+                updates["studentName"] = cleanStudentName!!
+                updates["studentNik"] = cleanStudentNik!!
+                updates["studentBirthPlaceDate"] = cleanStudentBirth!!
+                updates["studentGender"] = cleanStudentGender!!
+                updates["studentAddress"] = cleanStudentAddress!!
+            }
+            if (isAdminEdit) {
+                if (letterNumber != null) {
+                    updates["letterNumber"] = letterNumber.trim().take(60)
+                }
+                if (signer != null) {
+                    updates["signerRole"] = signer.name
+                }
+                if (status != null) {
+                    updates["status"] = status.name
+                }
+            }
+            docRef.update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateCitizenReportDatabaseRecord(
+        reportId: String,
+        category: ReportCategory,
+        title: String,
+        location: String,
+        description: String,
+        urgency: ReportUrgency,
+        isAdminEdit: Boolean,
+        status: ReportStatus?,
+        adminNotes: String?
+    ): Result<Unit> {
+        if (reportId.isBlank()) {
+            return Result.failure(IllegalArgumentException("ID laporan tidak valid."))
+        }
+        val cleanTitle = title.trim()
+        val cleanLocation = location.trim()
+        val cleanDescription = description.trim()
+        val cleanAdminNotes = adminNotes?.trim()?.take(300) ?: ""
+
+        if (cleanTitle.length !in 4..120) {
+            return Result.failure(IllegalArgumentException("Judul laporan harus 4–120 karakter."))
+        }
+        if (cleanLocation.length !in 3..150) {
+            return Result.failure(IllegalArgumentException("Lokasi kejadian minimal 3 karakter."))
+        }
+        if (cleanDescription.length !in 10..800) {
+            return Result.failure(IllegalArgumentException("Deskripsi laporan minimal 10 karakter."))
+        }
+
+        var path = "citizen_reports/$reportId"
+        return try {
+            requireUserId()
+            val docRef = db.collection("citizen_reports").document(reportId)
+            path = docRef.path
+            val updates = mutableMapOf<String, Any>(
+                "category" to category.name,
+                "title" to cleanTitle,
+                "location" to cleanLocation,
+                "description" to cleanDescription,
+                "urgency" to urgency.name,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (isAdminEdit) {
+                if (status != null) {
+                    updates["status"] = status.name
+                }
+                updates["adminNotes"] = cleanAdminNotes
+            }
+            docRef.update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
 }
