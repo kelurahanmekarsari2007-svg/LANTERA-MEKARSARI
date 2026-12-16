@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Assignment
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -40,6 +41,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,6 +49,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -74,6 +79,7 @@ import com.example.data.model.OfficialSigner
 import com.example.data.model.ReportCategory
 import com.example.data.model.ReportStatus
 import com.example.data.model.ReportUrgency
+import com.example.ui.components.AdminRecapSection
 import com.example.ui.components.LetterStatusPill
 import com.example.ui.components.ReportStatusPill
 import com.example.ui.components.StatusBadge
@@ -86,6 +92,11 @@ import com.example.util.LetterAttachmentPhoto
 import com.example.util.LetterPdfPrinter
 import com.example.util.attachmentPhotos
 import kotlinx.coroutines.launch
+
+private enum class StaffDeskTab(val label: String) {
+    ANTREAN("Antrean Berkas"),
+    REKAP("Rekap Layanan")
+}
 
 private enum class StaffQueueFilter(val label: String) {
     ALL("Semua"),
@@ -120,6 +131,7 @@ private data class LetterPrintAction(
     val shareAfterConfig: Boolean
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PetugasScreen(
     staffEmail: String,
@@ -133,6 +145,7 @@ fun PetugasScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var activeDeskTab by rememberSaveable { mutableStateOf(StaffDeskTab.ANTREAN) }
     var filter by rememberSaveable { mutableStateOf(StaffQueueFilter.ALL) }
     var onlyPending by rememberSaveable { mutableStateOf(false) }
     var isPreparingPdf by remember { mutableStateOf(false) }
@@ -174,15 +187,64 @@ fun PetugasScreen(
         list.sortedByDescending { it.sortMillis }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 720.dp)
-                .align(Alignment.TopCenter),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
         ) {
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 720.dp)
+                    .testTag("staff_desk_mode_switch")
+            ) {
+                StaffDeskTab.entries.forEachIndexed { index, tab ->
+                    SegmentedButton(
+                        selected = activeDeskTab == tab,
+                        onClick = { activeDeskTab = tab },
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = StaffDeskTab.entries.size
+                        ),
+                        icon = {
+                            Icon(
+                                imageVector = if (tab == StaffDeskTab.ANTREAN) {
+                                    Icons.Rounded.Assignment
+                                } else {
+                                    Icons.Rounded.BarChart
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        modifier = Modifier.testTag("staff_tab_${tab.name.lowercase()}")
+                    ) {
+                        Text(tab.label)
+                    }
+                }
+            }
+        }
+
+        if (activeDeskTab == StaffDeskTab.REKAP) {
+            AdminRecapSection(
+                staffEmail = staffEmail.ifBlank { MekarsariDirectoryData.OFFICE_EMAIL },
+                letters = letters,
+                reports = reports,
+                onNotifyMessage = onCopiedMessage,
+                modifier = Modifier.weight(1f)
+            )
+        } else {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 720.dp)
+                        .align(Alignment.TopCenter),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
             item {
                 Card(
                     shape = RoundedCornerShape(22.dp),
@@ -445,7 +507,9 @@ fun PetugasScreen(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(8.dp)) }
+                    item { Spacer(modifier = Modifier.height(8.dp)) }
+                }
+            }
         }
     }
 
