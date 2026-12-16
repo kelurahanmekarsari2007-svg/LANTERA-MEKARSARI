@@ -294,7 +294,7 @@ fun RiwayatScreen(
                     DetailInfoLine("RT / RW", item.rtRw)
                 }
                 DetailInfoLine("No. HP/WA", item.phone)
-                if (type == LetterType.SKU) {
+                if (type.requiresExtendedIdentity) {
                     if (!item.birthPlaceDate.isNullOrBlank()) {
                         DetailInfoLine("Tempat/Tgl. Lahir", item.birthPlaceDate)
                     }
@@ -311,9 +311,37 @@ fun RiwayatScreen(
                         DetailInfoLine("Pekerjaan", item.occupation)
                     }
                     if (!item.address.isNullOrBlank()) {
-                        DetailInfoLine("Alamat", item.address)
+                        DetailInfoLine(
+                            if (type == LetterType.DOMISILI) "Alamat Asal (KTP)" else "Alamat",
+                            item.address
+                        )
                     }
-                    if (!item.businessField.isNullOrBlank()) {
+                    if (type == LetterType.DOMISILI) {
+                        if (!item.domicileAddress.isNullOrBlank()) {
+                            DetailInfoLine("Alamat Domisili", item.domicileAddress)
+                        }
+                        if (!item.lingkungan.isNullOrBlank()) {
+                            DetailInfoLine("Lingkungan", item.lingkungan)
+                        }
+                    }
+                    if (type == LetterType.SKTM) {
+                        if (!item.studentName.isNullOrBlank()) {
+                            DetailInfoLine("Nama Siswa / Anak", item.studentName)
+                        }
+                        if (!item.studentNik.isNullOrBlank()) {
+                            DetailInfoLine("NIK Siswa", item.studentNik)
+                        }
+                        if (!item.studentBirthPlaceDate.isNullOrBlank()) {
+                            DetailInfoLine("Tempat/Tgl. Lahir Siswa", item.studentBirthPlaceDate)
+                        }
+                        if (!item.studentGender.isNullOrBlank()) {
+                            DetailInfoLine("Jenis Kelamin Siswa", item.studentGender)
+                        }
+                        if (!item.studentAddress.isNullOrBlank()) {
+                            DetailInfoLine("Alamat Siswa", item.studentAddress)
+                        }
+                    }
+                    if (type == LetterType.SKU && !item.businessField.isNullOrBlank()) {
                         DetailInfoLine("Bidang Usaha", item.businessField)
                     }
                 }
@@ -600,6 +628,8 @@ private fun LetterHistoryCard(
             )
             Spacer(modifier = Modifier.height(4.dp))
             val cardSummary = item.businessField?.takeIf { it.isNotBlank() }?.let { "Usaha: $it" }
+                ?: item.studentName?.takeIf { it.isNotBlank() }?.let { "Siswa: $it" }
+                ?: item.lingkungan?.takeIf { it.isNotBlank() }?.let { "Lingkungan $it" }
                 ?: item.purpose.takeIf { it.isNotBlank() }
                 ?: "Pemohon: ${item.applicantName}"
             Text(

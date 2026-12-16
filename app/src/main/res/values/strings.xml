@@ -9,4 +9,8 @@
     <string name="nav_reports">Pengaduan</string>
     <string name="nav_history">Riwayat</string>
     <string name="nav_profile">Profil</string>
+    <string name="notification_channel_name">Aktivitas LANTERA (Pop-Up)</string>
+    <string name="notification_channel_desc">Notifikasi jendela mengambang untuk pengajuan surat, pengaduan warga, dan pembaruan status.</string>
+    <string name="notification_enable_title">Notifikasi Mengambang (Pop-Up)</string>
+    <string name="notification_test_button">Uji Notifikasi Mengambang</string>
 </resources>

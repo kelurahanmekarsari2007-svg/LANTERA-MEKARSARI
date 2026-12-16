@@ -45,32 +45,56 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidExtendedIdentity(data) {
+      return data.keys().hasAll(['birthPlaceDate', 'gender', 'religion', 'maritalStatus', 'occupation', 'address']) &&
+             data.birthPlaceDate is string && data.birthPlaceDate.size() >= 3 && data.birthPlaceDate.size() <= 80 &&
+             data.gender is string && data.gender.size() >= 3 && data.gender.size() <= 25 &&
+             data.religion is string && data.religion.size() >= 3 && data.religion.size() <= 30 &&
+             data.maritalStatus is string && data.maritalStatus.size() >= 3 && data.maritalStatus.size() <= 30 &&
+             data.occupation is string && data.occupation.size() >= 2 && data.occupation.size() <= 80 &&
+             data.address is string && data.address.size() >= 5 && data.address.size() <= 200;
+    }
+
+    function isValidLetterTypeFields(data) {
+      return (!(data.letterType in ['SKU', 'BELUM_MENIKAH', 'DOMISILI', 'SKTM']) || isValidExtendedIdentity(data)) &&
+             (data.letterType != 'SKU' ||
+              (data.keys().hasAll(['usahaPhotoBase64', 'businessField']) &&
+               data.usahaPhotoBase64 is string && data.usahaPhotoBase64.size() >= 100 && data.usahaPhotoBase64.size() <= 220000 &&
+               data.businessField is string && data.businessField.size() >= 2 && data.businessField.size() <= 150)) &&
+             (data.letterType != 'DOMISILI' ||
+              (data.keys().hasAll(['domicileAddress', 'lingkungan', 'rtRw']) &&
+               data.domicileAddress is string && data.domicileAddress.size() >= 5 && data.domicileAddress.size() <= 200 &&
+               data.lingkungan is string && data.lingkungan.size() >= 2 && data.lingkungan.size() <= 80 &&
+               data.rtRw is string && data.rtRw.size() >= 2 && data.rtRw.size() <= 30)) &&
+             (data.letterType != 'SKTM' ||
+              (data.keys().hasAll(['studentName', 'studentNik', 'studentBirthPlaceDate', 'studentGender', 'studentAddress']) &&
+               data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+               data.studentNik is string && data.studentNik.matches('^[0-9]{16}$') &&
+               data.studentBirthPlaceDate is string && data.studentBirthPlaceDate.size() >= 3 && data.studentBirthPlaceDate.size() <= 80 &&
+               data.studentGender is string && data.studentGender.size() >= 3 && data.studentGender.size() <= 25 &&
+               data.studentAddress is string && data.studentAddress.size() >= 5 && data.studentAddress.size() <= 200));
+    }
+
     function isValidLetterRequest(data) {
-      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+      return data.keys().hasAll(['userId', 'trackingCode', 'letterType', 'applicantName', 'nik', 'phone', 'purpose', 'ktpPhotoBase64', 'pengantarPhotoBase64', 'status', 'createdAt', 'updatedAt']) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.trackingCode is string && data.trackingCode.size() >= 5 && data.trackingCode.size() <= 30 &&
              data.letterType in ['SKTM', 'DOMISILI', 'SKU', 'PENGANTAR_KTP_KK', 'BELUM_MENIKAH', 'PENGANTAR_SKCK'] &&
              data.applicantName is string && data.applicantName.size() >= 2 && data.applicantName.size() <= 100 &&
              data.nik is string && data.nik.matches('^[0-9]{16}$') &&
-             (!('rtRw' in data) || (data.rtRw is string && data.rtRw.size() <= 30)) &&
              data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 25 &&
-             (!('purpose' in data) || (data.purpose is string && data.purpose.size() <= 500)) &&
+             data.purpose is string && data.purpose.size() >= 2 && data.purpose.size() <= 500 &&
+             data.ktpPhotoBase64 is string && data.ktpPhotoBase64.size() >= 100 && data.ktpPhotoBase64.size() <= 220000 &&
+             data.pengantarPhotoBase64 is string && data.pengantarPhotoBase64.size() >= 100 && data.pengantarPhotoBase64.size() <= 220000 &&
+             (!('rtRw' in data) || (data.rtRw is string && data.rtRw.size() <= 30)) &&
              (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
-             (!('birthPlaceDate' in data) || (data.birthPlaceDate is string && data.birthPlaceDate.size() <= 80)) &&
-             (!('gender' in data) || (data.gender is string && data.gender.size() <= 25)) &&
-             (!('religion' in data) || (data.religion is string && data.religion.size() <= 30)) &&
-             (!('maritalStatus' in data) || (data.maritalStatus is string && data.maritalStatus.size() <= 30)) &&
-             (!('occupation' in data) || (data.occupation is string && data.occupation.size() <= 80)) &&
-             (!('address' in data) || (data.address is string && data.address.size() <= 200)) &&
-             (!('businessField' in data) || (data.businessField is string && data.businessField.size() <= 150)) &&
              (!('letterNumber' in data) || (data.letterNumber is string && data.letterNumber.size() <= 60)) &&
              (!('signerRole' in data) || (data.signerRole in ['LURAH', 'KASI_EKBANG'])) &&
-             (!('ktpPhotoBase64' in data) || (data.ktpPhotoBase64 is string && data.ktpPhotoBase64.size() <= 220000)) &&
-             (!('pengantarPhotoBase64' in data) || (data.pengantarPhotoBase64 is string && data.pengantarPhotoBase64.size() <= 220000)) &&
-             (!('usahaPhotoBase64' in data) || (data.usahaPhotoBase64 is string && data.usahaPhotoBase64.size() <= 220000)) &&
              (!('optionalPhotoBase64' in data) || (data.optionalPhotoBase64 is string && data.optionalPhotoBase64.size() <= 220000)) &&
              data.status in ['DIAJUKAN', 'DIPROSES', 'SELESAI', 'DIBATALKAN'] &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
-             data.updatedAt is timestamp && data.updatedAt <= request.time;
+             data.updatedAt is timestamp && data.updatedAt <= request.time &&
+             isValidLetterTypeFields(data);
     }
 
     function isValidCitizenReport(data) {
@@ -121,50 +145,30 @@ service cloud.firestore {
 
       allow create: if isSignedIn() &&
                        isValidId(requestId) &&
-                       isValidLetterRequest(incoming()) &&
-                       incoming().userId == request.auth.uid &&
-                       incoming().status == 'DIAJUKAN' &&
-                       incoming().ktpPhotoBase64 is string &&
-                       incoming().ktpPhotoBase64.size() >= 100 &&
-                       incoming().pengantarPhotoBase64 is string &&
-                       incoming().pengantarPhotoBase64.size() >= 100 &&
-                       (incoming().letterType != 'SKU' ||
-                        ('usahaPhotoBase64' in incoming() &&
-                         incoming().usahaPhotoBase64 is string &&
-                         incoming().usahaPhotoBase64.size() >= 100 &&
-                         'birthPlaceDate' in incoming() && incoming().birthPlaceDate is string && incoming().birthPlaceDate.size() >= 3 &&
-                         'gender' in incoming() && incoming().gender is string && incoming().gender.size() >= 3 &&
-                         'religion' in incoming() && incoming().religion is string && incoming().religion.size() >= 3 &&
-                         'maritalStatus' in incoming() && incoming().maritalStatus is string && incoming().maritalStatus.size() >= 3 &&
-                         'occupation' in incoming() && incoming().occupation is string && incoming().occupation.size() >= 2 &&
-                         'address' in incoming() && incoming().address is string && incoming().address.size() >= 5 &&
-                         'businessField' in incoming() && incoming().businessField is string && incoming().businessField.size() >= 2)) &&
-                       'purpose' in incoming() &&
-                       incoming().purpose is string &&
-                       incoming().purpose.size() >= 2 &&
-                       incoming().keys().hasAll(['userId', 'trackingCode', 'letterType', 'applicantName', 'nik', 'phone', 'purpose', 'ktpPhotoBase64', 'pengantarPhotoBase64', 'status', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'trackingCode', 'letterType', 'applicantName', 'nik', 'rtRw', 'phone', 'purpose', 'notes', 'birthPlaceDate', 'gender', 'religion', 'maritalStatus', 'occupation', 'address', 'businessField', 'ktpPhotoBase64', 'pengantarPhotoBase64', 'usahaPhotoBase64', 'optionalPhotoBase64', 'status', 'createdAt', 'updatedAt']);
+                       request.resource.data.userId == request.auth.uid &&
+                       request.resource.data.status == 'DIAJUKAN' &&
+                       request.resource.data.keys().hasOnly(['userId', 'trackingCode', 'letterType', 'applicantName', 'nik', 'rtRw', 'phone', 'purpose', 'notes', 'birthPlaceDate', 'gender', 'religion', 'maritalStatus', 'occupation', 'address', 'domicileAddress', 'lingkungan', 'studentName', 'studentNik', 'studentBirthPlaceDate', 'studentGender', 'studentAddress', 'businessField', 'ktpPhotoBase64', 'pengantarPhotoBase64', 'usahaPhotoBase64', 'optionalPhotoBase64', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidLetterRequest(request.resource.data);
 
       allow update: if isSignedIn() &&
                        isValidId(requestId) &&
-                       isValidLetterRequest(incoming()) &&
-                       incoming().userId == existing().userId &&
-                       incoming().createdAt == existing().createdAt &&
-                       incoming().trackingCode == existing().trackingCode &&
-                       incoming().letterType == existing().letterType &&
+                       request.resource.data.userId == existing().userId &&
+                       request.resource.data.createdAt == existing().createdAt &&
+                       request.resource.data.trackingCode == existing().trackingCode &&
+                       request.resource.data.letterType == existing().letterType &&
                        (
                          (isAdmin() &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'letterNumber', 'signerRole', 'updatedAt'])) ||
+                          request.resource.data.diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'letterNumber', 'signerRole', 'updatedAt'])) ||
                          (existing().userId == request.auth.uid &&
                           existing().status == 'DIAJUKAN' &&
-                          incoming().status == 'DIAJUKAN' &&
-                          (!('purpose' in incoming().diff(existing()).affectedKeys()) || (incoming().purpose is string && incoming().purpose.size() >= 2)) &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['purpose', 'notes', 'phone', 'rtRw', 'updatedAt'])) ||
+                          request.resource.data.status == 'DIAJUKAN' &&
+                          request.resource.data.diff(existing()).affectedKeys().hasOnly(['purpose', 'notes', 'phone', 'rtRw', 'updatedAt'])) ||
                          (existing().userId == request.auth.uid &&
                           existing().status == 'DIAJUKAN' &&
-                          incoming().status == 'DIBATALKAN' &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']))
-                       );
+                          request.resource.data.status == 'DIBATALKAN' &&
+                          request.resource.data.diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']))
+                       ) &&
+                       isValidLetterRequest(request.resource.data);
 
       allow delete: if isSignedIn() &&
                        isValidId(requestId) &&

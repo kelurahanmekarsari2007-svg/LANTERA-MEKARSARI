@@ -55,10 +55,12 @@ object LetterPdfPrinter {
 
     fun defaultLetterNumberTemplate(letterType: LetterType): String {
         val year = Calendar.getInstance().get(Calendar.YEAR)
-        return if (letterType == LetterType.SKU) {
-            "B/517/        /Kel.Mks/$year"
-        } else {
-            "B/        /Kel.Mks/$year"
+        return when (letterType) {
+            LetterType.SKU -> "B/517/        /Kel.Mks/$year"
+            LetterType.BELUM_MENIKAH -> "B/138/        /Kel.Mkrs/$year"
+            LetterType.DOMISILI -> "B/470/        /Kel.Mks/$year"
+            LetterType.SKTM -> "B/460/        /Kel.Mks/$year"
+            else -> "B/        /Kel.Mks/$year"
         }
     }
 
@@ -368,15 +370,15 @@ object LetterPdfPrinter {
         val centerX = pageWidth / 2f
         val resolvedNomor = letterNumber?.trim()?.takeIf { it.isNotEmpty() }
             ?: defaultLetterNumberTemplate(letterType)
-        val titleUpper = letterType.title.uppercase(idLocale)
+        val titleUpper = letterType.officialDocumentTitle
         canvas.drawText(titleUpper, centerX, y, docTitlePaint)
         y += 15f
         canvas.drawText("Nomor : $resolvedNomor", centerX, y, nomorPaint)
 
-        y += 24f
+        y += if (letterType == LetterType.SKTM) 18f else 24f
 
-        if (letterType == LetterType.SKU) {
-            y = drawSkuBody(
+        y = when (letterType) {
+            LetterType.SKU -> drawSkuBody(
                 canvas = canvas,
                 margin = margin,
                 pageWidth = pageWidth,
@@ -386,8 +388,37 @@ object LetterPdfPrinter {
                 bodyPaint = bodyPaint,
                 bodyBoldPaint = bodyBoldPaint
             )
-        } else {
-            y = drawGeneralLetterBody(
+            LetterType.BELUM_MENIKAH -> drawBelumMenikahBody(
+                canvas = canvas,
+                margin = margin,
+                pageWidth = pageWidth,
+                contentWidth = contentWidth,
+                startY = y,
+                request = request,
+                bodyPaint = bodyPaint,
+                bodyBoldPaint = bodyBoldPaint
+            )
+            LetterType.DOMISILI -> drawDomisiliBody(
+                canvas = canvas,
+                margin = margin,
+                pageWidth = pageWidth,
+                contentWidth = contentWidth,
+                startY = y,
+                request = request,
+                bodyPaint = bodyPaint,
+                bodyBoldPaint = bodyBoldPaint
+            )
+            LetterType.SKTM -> drawSktmSekolahBody(
+                canvas = canvas,
+                margin = margin,
+                pageWidth = pageWidth,
+                contentWidth = contentWidth,
+                startY = y,
+                request = request,
+                bodyPaint = bodyPaint,
+                bodyBoldPaint = bodyBoldPaint
+            )
+            else -> drawGeneralLetterBody(
                 canvas = canvas,
                 margin = margin,
                 pageWidth = pageWidth,
@@ -401,7 +432,8 @@ object LetterPdfPrinter {
 
         // Official Signer Block (positioned on the right side, left-aligned with 'M' in Mekarsari)
         val dateFormatted = SimpleDateFormat("dd MMMM yyyy", idLocale).format(Date())
-        val sigBlockTop = (y + 22f).coerceAtMost(pageHeight - 164f)
+        val sigBlockTop = (y + if (letterType == LetterType.SKTM) 14f else 22f)
+            .coerceAtMost(pageHeight - 160f)
 
         val sigHeaderPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = TEXT_BLACK
@@ -605,6 +637,428 @@ object LetterPdfPrinter {
         )
 
         return y
+    }
+
+    private fun drawBelumMenikahBody(
+        canvas: Canvas,
+        margin: Float,
+        pageWidth: Int,
+        contentWidth: Int,
+        startY: Float,
+        request: LetterRequest,
+        bodyPaint: TextPaint,
+        bodyBoldPaint: TextPaint
+    ): Float {
+        var y = drawWrappedText(
+            canvas = canvas,
+            text = "Yang bertanda tangan di bawah ini Lurah Mekarsari Kecamatan Banjar Kota Banjar menerangkan seseorang di bawah ini :",
+            paint = bodyPaint,
+            x = margin,
+            y = startY,
+            width = contentWidth,
+            firstLineIndentPx = 28
+        ) + 14f
+
+        val labelX = margin + 28f
+        val colonX = margin + 148f
+        val valueX = colonX + 12f
+        val valueWidth = (pageWidth - margin - valueX).toInt().coerceAtLeast(120)
+
+        val resolvedAddress = request.address?.trim()?.takeIf { it.isNotEmpty() }
+            ?: request.rtRw.takeIf { it.isNotBlank() }
+            ?: "-"
+
+        val fields = listOf(
+            "Nama" to request.applicantName,
+            "Tempat, Tgl. Lahir" to (request.birthPlaceDate?.takeIf { it.isNotBlank() } ?: "-"),
+            "Jenis Kelamin" to (request.gender?.takeIf { it.isNotBlank() } ?: "-"),
+            "Agama" to (request.religion?.takeIf { it.isNotBlank() } ?: "-"),
+            "Status Perkawinan" to (request.maritalStatus?.takeIf { it.isNotBlank() } ?: "Belum Kawin"),
+            "Pekerjaan" to (request.occupation?.takeIf { it.isNotBlank() } ?: "-"),
+            "Alamat" to resolvedAddress
+        )
+
+        y = drawKeyValueRows(
+            canvas = canvas,
+            fields = fields,
+            labelX = labelX,
+            colonX = colonX,
+            valueX = valueX,
+            valueWidth = valueWidth,
+            startY = y,
+            bodyPaint = bodyPaint,
+            bodyBoldPaint = bodyBoldPaint
+        )
+
+        y = drawWrappedText(
+            canvas = canvas,
+            text = "Kelurahan Mekarsari Kecamatan Banjar Kota Banjar",
+            paint = bodyPaint,
+            x = valueX,
+            y = y,
+            width = valueWidth
+        ) + 14f
+
+        val stmtPrefix = "Benar yang bersangkutan adalah penduduk/warga Kelurahan Mekarsari yang bertempat tinggal di alamat tersebut di atas serta berdasarkan keterangan dari ketua RT/RW setempat, dan menurut pengakuan dari yang bersangkutan sampai dengan saat ini "
+        val stmtBold = "belum pernah menikah."
+        val stmtSpan = SpannableString("$stmtPrefix$stmtBold").apply {
+            setSpan(
+                StyleSpan(Typeface.BOLD),
+                stmtPrefix.length,
+                length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+        y = drawWrappedText(
+            canvas = canvas,
+            text = stmtSpan,
+            paint = bodyPaint,
+            x = margin,
+            y = y,
+            width = contentWidth,
+            firstLineIndentPx = 28
+        ) + 10f
+
+        y = drawWrappedText(
+            canvas = canvas,
+            text = "Surat keterangan ini akan dipergunakan untuk keperluan :",
+            paint = bodyPaint,
+            x = margin,
+            y = y,
+            width = contentWidth,
+            firstLineIndentPx = 28
+        ) + 6f
+
+        val formattedPurpose = formatOfficialPurpose(request.purpose)
+        y = drawWrappedText(
+            canvas = canvas,
+            text = "\u201C$formattedPurpose\u201D",
+            paint = bodyBoldPaint,
+            x = margin,
+            y = y,
+            width = contentWidth,
+            alignment = Layout.Alignment.ALIGN_CENTER
+        ) + 12f
+
+        y = drawWrappedText(
+            canvas = canvas,
+            text = "Demikian, surat keterangan ini kami buat dengan sebenarnya untuk dipergunakan sebagaimana mestinya.",
+            paint = bodyPaint,
+            x = margin,
+            y = y,
+            width = contentWidth,
+            firstLineIndentPx = 28
+        )
+
+        return y
+    }
+
+    private fun drawDomisiliBody(
+        canvas: Canvas,
+        margin: Float,
+        pageWidth: Int,
+        contentWidth: Int,
+        startY: Float,
+        request: LetterRequest,
+        bodyPaint: TextPaint,
+        bodyBoldPaint: TextPaint
+    ): Float {
+        var y = drawWrappedText(
+            canvas = canvas,
+            text = "Yang bertanda tangan di bawah ini, Lurah Mekarsari Kecamatan Banjar Kota Banjar, menerangkan seseorang :",
+            paint = bodyPaint,
+            x = margin,
+            y = startY,
+            width = contentWidth,
+            firstLineIndentPx = 28
+        ) + 14f
+
+        val labelX = margin + 28f
+        val colonX = margin + 148f
+        val valueX = colonX + 12f
+        val valueWidth = (pageWidth - margin - valueX).toInt().coerceAtLeast(120)
+
+        val resolvedOriginAddress = request.address?.trim()?.takeIf { it.isNotEmpty() } ?: "-"
+        val resolvedDomicileAddress = request.domicileAddress?.trim()?.takeIf { it.isNotEmpty() }
+            ?: resolvedOriginAddress
+
+        val fields = listOf(
+            "Nama" to request.applicantName,
+            "Tempat/Tgl. Lahir" to (request.birthPlaceDate?.takeIf { it.isNotBlank() } ?: "-"),
+            "Jenis Kelamin" to (request.gender?.takeIf { it.isNotBlank() } ?: "-"),
+            "Agama" to (request.religion?.takeIf { it.isNotBlank() } ?: "-"),
+            "Status Perkawinan" to (request.maritalStatus?.takeIf { it.isNotBlank() } ?: "-"),
+            "Pekerjaan" to (request.occupation?.takeIf { it.isNotBlank() } ?: "-"),
+            "Alamat" to resolvedOriginAddress,
+            "Alamat Domisili" to resolvedDomicileAddress
+        )
+
+        y = drawKeyValueRows(
+            canvas = canvas,
+            fields = fields,
+            labelX = labelX,
+            colonX = colonX,
+            valueX = valueX,
+            valueWidth = valueWidth,
+            startY = y,
+            bodyPaint = bodyPaint,
+            bodyBoldPaint = bodyBoldPaint,
+            minRowStep = 14f,
+            rowGap = 3.5f
+        )
+
+        y = drawWrappedText(
+            canvas = canvas,
+            text = "Kelurahan Mekarsari Kecamatan Banjar Kota Banjar.",
+            paint = bodyPaint,
+            x = valueX,
+            y = y,
+            width = valueWidth
+        ) + 12f
+
+        val lingkunganText = request.lingkungan?.trim()?.takeIf { it.isNotEmpty() } ?: "............"
+        val (rtPart, rwPart) = extractRtRwParts(request.rtRw)
+        val stmtText = "Bahwa orang tersebut menurut keterangan dari Ketua RT/RW setempat, benar saat ini tinggal/berdomisili di Lingkungan $lingkunganText RT $rtPart RW $rwPart Kelurahan Mekarsari Kecamatan Banjar Kota Banjar."
+        y = drawWrappedText(
+            canvas = canvas,
+            text = stmtText,
+            paint = bodyPaint,
+            x = margin,
+            y = y,
+            width = contentWidth,
+            firstLineIndentPx = 28
+        ) + 10f
+
+        y = drawWrappedText(
+            canvas = canvas,
+            text = "Surat keterangan ini akan dipergunakan untuk keperluan :",
+            paint = bodyPaint,
+            x = margin,
+            y = y,
+            width = contentWidth,
+            firstLineIndentPx = 28
+        ) + 6f
+
+        val formattedPurpose = formatOfficialPurpose(request.purpose)
+        y = drawWrappedText(
+            canvas = canvas,
+            text = "\u201C$formattedPurpose\u201D",
+            paint = bodyBoldPaint,
+            x = margin,
+            y = y,
+            width = contentWidth,
+            alignment = Layout.Alignment.ALIGN_CENTER
+        ) + 12f
+
+        y = drawWrappedText(
+            canvas = canvas,
+            text = "Demikian surat keterangan ini kami buat dengan sebenarnya untuk dipergunakan sebagaimana mestinya.",
+            paint = bodyPaint,
+            x = margin,
+            y = y,
+            width = contentWidth,
+            firstLineIndentPx = 28
+        )
+
+        return y
+    }
+
+    private fun drawSktmSekolahBody(
+        canvas: Canvas,
+        margin: Float,
+        pageWidth: Int,
+        contentWidth: Int,
+        startY: Float,
+        request: LetterRequest,
+        bodyPaint: TextPaint,
+        bodyBoldPaint: TextPaint
+    ): Float {
+        var y = drawWrappedText(
+            canvas = canvas,
+            text = "Yang bertanda tangan di bawah ini Lurah Mekarsari Kecamatan Banjar Kota Banjar, menerangkan dengan sebenarnya bahwa :",
+            paint = bodyPaint,
+            x = margin,
+            y = startY,
+            width = contentWidth,
+            firstLineIndentPx = 28
+        ) + 10f
+
+        val labelX = margin + 28f
+        val colonX = margin + 148f
+        val valueX = colonX + 12f
+        val valueWidth = (pageWidth - margin - valueX).toInt().coerceAtLeast(120)
+
+        val resolvedParentAddress = request.address?.trim()?.takeIf { it.isNotEmpty() }
+            ?: request.rtRw.takeIf { it.isNotBlank() }
+            ?: "-"
+
+        val parentFields = listOf(
+            "Nama" to request.applicantName,
+            "Tempat / Tgl. Lahir" to (request.birthPlaceDate?.takeIf { it.isNotBlank() } ?: "-"),
+            "Jenis Kelamin" to (request.gender?.takeIf { it.isNotBlank() } ?: "-"),
+            "Agama" to (request.religion?.takeIf { it.isNotBlank() } ?: "-"),
+            "Status Perkawinan" to (request.maritalStatus?.takeIf { it.isNotBlank() } ?: "-"),
+            "Pekerjaan" to (request.occupation?.takeIf { it.isNotBlank() } ?: "-"),
+            "Alamat" to resolvedParentAddress
+        )
+
+        y = drawKeyValueRows(
+            canvas = canvas,
+            fields = parentFields,
+            labelX = labelX,
+            colonX = colonX,
+            valueX = valueX,
+            valueWidth = valueWidth,
+            startY = y,
+            bodyPaint = bodyPaint,
+            bodyBoldPaint = bodyBoldPaint,
+            minRowStep = 13.5f,
+            rowGap = 2f
+        )
+
+        y = drawWrappedText(
+            canvas = canvas,
+            text = "Kelurahan Mekarsari Kecamatan Banjar Kota Banjar.",
+            paint = bodyPaint,
+            x = valueX,
+            y = y,
+            width = valueWidth
+        ) + 9f
+
+        val midPrefix = "Berdasarkan surat keterangan yang bersangkutan dan diketahui RT/RW setempat orang tersebut di atas adalah benar warga penduduk Kelurahan Mekarsari Kecamatan Banjar Kota Banjar, dan yang bersangkutan benar pada saat ini merupakan keluarga "
+        val midBold = "TIDAK MAMPU"
+        val midSuffix = ", dan merupakan orang tua/wali dari :"
+        val midSpan = SpannableString("$midPrefix$midBold$midSuffix").apply {
+            setSpan(
+                StyleSpan(Typeface.BOLD),
+                midPrefix.length,
+                midPrefix.length + midBold.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+        y = drawWrappedText(
+            canvas = canvas,
+            text = midSpan,
+            paint = bodyPaint,
+            x = margin,
+            y = y,
+            width = contentWidth,
+            firstLineIndentPx = 28
+        ) + 8f
+
+        val resolvedStudentAddress = request.studentAddress?.trim()?.takeIf { it.isNotEmpty() }
+            ?: resolvedParentAddress
+
+        val studentFields = listOf(
+            "Nama" to (request.studentName?.takeIf { it.isNotBlank() } ?: "-"),
+            "NIK" to (request.studentNik?.takeIf { it.isNotBlank() } ?: "-"),
+            "Tempat Tgl. Lahir" to (request.studentBirthPlaceDate?.takeIf { it.isNotBlank() } ?: "-"),
+            "Jenis Kelamin" to (request.studentGender?.takeIf { it.isNotBlank() } ?: "-"),
+            "Alamat" to resolvedStudentAddress
+        )
+
+        y = drawKeyValueRows(
+            canvas = canvas,
+            fields = studentFields,
+            labelX = labelX,
+            colonX = colonX,
+            valueX = valueX,
+            valueWidth = valueWidth,
+            startY = y,
+            bodyPaint = bodyPaint,
+            bodyBoldPaint = bodyBoldPaint,
+            minRowStep = 13.5f,
+            rowGap = 2f
+        )
+
+        y = drawWrappedText(
+            canvas = canvas,
+            text = "Kelurahan Mekarsari Kecamatan Banjar Kota Banjar.",
+            paint = bodyPaint,
+            x = valueX,
+            y = y,
+            width = valueWidth
+        ) + 9f
+
+        y = drawWrappedText(
+            canvas = canvas,
+            text = "Surat keterangan ini untuk dipergunakan untuk :",
+            paint = bodyPaint,
+            x = margin,
+            y = y,
+            width = contentWidth,
+            firstLineIndentPx = 28
+        ) + 4f
+
+        val formattedPurpose = formatOfficialPurpose(request.purpose)
+        y = drawWrappedText(
+            canvas = canvas,
+            text = "\u201C$formattedPurpose\u201D",
+            paint = bodyBoldPaint,
+            x = margin,
+            y = y,
+            width = contentWidth,
+            alignment = Layout.Alignment.ALIGN_CENTER
+        ) + 8f
+
+        y = drawWrappedText(
+            canvas = canvas,
+            text = "Demikian Surat Keterangan ini kami buat dengan sebenarnya untuk dipergunakan sebagaimana mestinya.",
+            paint = bodyPaint,
+            x = margin,
+            y = y,
+            width = contentWidth,
+            firstLineIndentPx = 28
+        )
+
+        return y
+    }
+
+    private fun drawKeyValueRows(
+        canvas: Canvas,
+        fields: List<Pair<String, String>>,
+        labelX: Float,
+        colonX: Float,
+        valueX: Float,
+        valueWidth: Int,
+        startY: Float,
+        bodyPaint: TextPaint,
+        bodyBoldPaint: TextPaint,
+        minRowStep: Float = 15f,
+        rowGap: Float = 4f
+    ): Float {
+        var y = startY
+        val firstBaselineOffset = computeFirstLineBaseline(bodyPaint)
+        fields.forEach { (label, value) ->
+            val rowTop = y
+            canvas.drawText(label, labelX, rowTop + firstBaselineOffset, bodyPaint)
+            canvas.drawText(":", colonX, rowTop + firstBaselineOffset, bodyPaint)
+            val nextY = drawWrappedText(
+                canvas = canvas,
+                text = value,
+                paint = if (label == "Nama") bodyBoldPaint else bodyPaint,
+                x = valueX,
+                y = rowTop,
+                width = valueWidth
+            )
+            y = maxOf(rowTop + minRowStep, nextY) + rowGap
+        }
+        return y
+    }
+
+    private fun extractRtRwParts(rawRtRw: String): Pair<String, String> {
+        val trimmed = rawRtRw.trim()
+        if (trimmed.isEmpty()) return "..." to "..."
+        val rtMatch = Regex("(?i)rt\\s*[:.]?\\s*([0-9]+)").find(trimmed)
+        val rwMatch = Regex("(?i)rw\\s*[:.]?\\s*([0-9]+)").find(trimmed)
+        if (rtMatch != null && rwMatch != null) {
+            return rtMatch.groupValues[1] to rwMatch.groupValues[1]
+        }
+        val slashNumbers = Regex("([0-9]+)\\s*/\\s*([0-9]+)").find(trimmed)
+        if (slashNumbers != null) {
+            return slashNumbers.groupValues[1] to slashNumbers.groupValues[2]
+        }
+        return trimmed to "..."
     }
 
     private fun drawGeneralLetterBody(

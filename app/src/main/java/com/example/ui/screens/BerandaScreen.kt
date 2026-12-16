@@ -383,7 +383,7 @@ fun BerandaScreen(
                     ) {
                         QuickServiceCard(
                             title = "Ajukan Surat",
-                            subtitle = "SKTM, Domisili, SKU, SKCK",
+                            subtitle = "SKTM Sekolah, Domisili, SKU, SKCK",
                             icon = Icons.Rounded.Assignment,
                             accentColor = MaterialTheme.colorScheme.primary,
                             onClick = onNavigateToLetters,

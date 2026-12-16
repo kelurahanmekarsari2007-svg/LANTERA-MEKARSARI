@@ -113,7 +113,35 @@
         },
         "address": {
           "type": "string",
-          "description": "Alamat lengkap tempat tinggal pemohon (wajib untuk SKU)."
+          "description": "Alamat lengkap tempat tinggal pemohon (wajib untuk SKU, Belum Menikah, Domisili, SKTM Sekolah)."
+        },
+        "domicileAddress": {
+          "type": "string",
+          "description": "Alamat domisili saat ini di Kelurahan Mekarsari (wajib untuk Domisili)."
+        },
+        "lingkungan": {
+          "type": "string",
+          "description": "Nama lingkungan domisili di Kelurahan Mekarsari (wajib untuk Domisili)."
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Nama lengkap siswa/anak (wajib untuk SKTM Sekolah)."
+        },
+        "studentNik": {
+          "type": "string",
+          "description": "NIK 16 digit siswa/anak (wajib untuk SKTM Sekolah)."
+        },
+        "studentBirthPlaceDate": {
+          "type": "string",
+          "description": "Tempat dan tanggal lahir siswa/anak (wajib untuk SKTM Sekolah)."
+        },
+        "studentGender": {
+          "type": "string",
+          "description": "Jenis kelamin siswa/anak (wajib untuk SKTM Sekolah)."
+        },
+        "studentAddress": {
+          "type": "string",
+          "description": "Alamat siswa/anak (wajib untuk SKTM Sekolah)."
         },
         "businessField": {
           "type": "string",

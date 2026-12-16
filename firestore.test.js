@@ -225,16 +225,16 @@ test("LetterRequest: citizen CRUD, cross-user denial, and verified admin process
     })
   );
 
-  // General letter with short target purpose (e.g., BRI) and without rtRw or notes succeeds
+  // General letter (PENGANTAR_SKCK) with short target purpose and without rtRw or notes succeeds
   await assertSucceeds(
-    aliceDb.collection("letter_requests").doc("req_dom_minimal").set({
+    aliceDb.collection("letter_requests").doc("req_skck_minimal").set({
       userId: ALICE_UID,
       trackingCode: "LTR-2026-4823",
-      letterType: "DOMISILI",
+      letterType: "PENGANTAR_SKCK",
       applicantName: "Siti Aminah",
       nik: "3275011234560001",
       phone: "081298765432",
-      purpose: "BRI",
+      purpose: "Polres Banjar",
       ktpPhotoBase64: "A".repeat(120),
       pengantarPhotoBase64: "B".repeat(120),
       status: "DIAJUKAN",
@@ -243,6 +243,125 @@ test("LetterRequest: citizen CRUD, cross-user denial, and verified admin process
     })
   );
 
+  // BELUM_MENIKAH without extended identity fields must fail
+  await assertFails(
+    aliceDb.collection("letter_requests").doc("req_belum_menikah_bad").set({
+      userId: ALICE_UID,
+      trackingCode: "LTR-2026-4824",
+      letterType: "BELUM_MENIKAH",
+      applicantName: "Rina Lestari",
+      nik: "3275011234560002",
+      phone: "081298765432",
+      purpose: "KUA Kec. Banjar",
+      ktpPhotoBase64: "A".repeat(120),
+      pengantarPhotoBase64: "B".repeat(120),
+      status: "DIAJUKAN",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // BELUM_MENIKAH with all template fields succeeds
+  await assertSucceeds(
+    aliceDb.collection("letter_requests").doc("req_belum_menikah_ok").set({
+      userId: ALICE_UID,
+      trackingCode: "LTR-2026-4825",
+      letterType: "BELUM_MENIKAH",
+      applicantName: "Rina Lestari",
+      nik: "3275011234560002",
+      phone: "081298765432",
+      purpose: "KUA Kec. Banjar",
+      birthPlaceDate: "Banjar, 10 Juli 2000",
+      gender: "Perempuan",
+      religion: "Islam",
+      maritalStatus: "Belum Kawin",
+      occupation: "Karyawan Swasta",
+      address: "Jl. Tentara Pelajar No. 15 RT 001 / RW 001",
+      ktpPhotoBase64: "A".repeat(120),
+      pengantarPhotoBase64: "B".repeat(120),
+      status: "DIAJUKAN",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // DOMISILI without domicileAddress / lingkungan / rtRw must fail
+  await assertFails(
+    aliceDb.collection("letter_requests").doc("req_domisili_bad").set({
+      userId: ALICE_UID,
+      trackingCode: "LTR-2026-4826",
+      letterType: "DOMISILI",
+      applicantName: "Budi Santoso",
+      nik: "3275011234560003",
+      phone: "081298765432",
+      purpose: "Bank BJB",
+      birthPlaceDate: "Ciamis, 02 Februari 1992",
+      gender: "Laki-laki",
+      religion: "Islam",
+      maritalStatus: "Kawin",
+      occupation: "Wiraswasta",
+      address: "Jl. Raya Ciamis No. 10",
+      ktpPhotoBase64: "A".repeat(120),
+      pengantarPhotoBase64: "B".repeat(120),
+      status: "DIAJUKAN",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // DOMISILI with all template fields succeeds
+  await assertSucceeds(
+    aliceDb.collection("letter_requests").doc("req_domisili_ok").set({
+      userId: ALICE_UID,
+      trackingCode: "LTR-2026-4827",
+      letterType: "DOMISILI",
+      applicantName: "Budi Santoso",
+      nik: "3275011234560003",
+      rtRw: "RT 002 / RW 001",
+      phone: "081298765432",
+      purpose: "Bank BJB",
+      birthPlaceDate: "Ciamis, 02 Februari 1992",
+      gender: "Laki-laki",
+      religion: "Islam",
+      maritalStatus: "Kawin",
+      occupation: "Wiraswasta",
+      address: "Jl. Raya Ciamis No. 10",
+      domicileAddress: "Lingkungan Sukarame RT 002 / RW 001",
+      lingkungan: "Sukarame",
+      ktpPhotoBase64: "A".repeat(120),
+      pengantarPhotoBase64: "B".repeat(120),
+      status: "DIAJUKAN",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // SKTM Sekolah without student fields must fail
+  await assertFails(
+    aliceDb.collection("letter_requests").doc("req_sktm_bad").set({
+      userId: ALICE_UID,
+      trackingCode: "LTR-2026-4828",
+      letterType: "SKTM",
+      applicantName: "Siti Aminah",
+      nik: "3275011234560001",
+      rtRw: "RT 002 / RW 001",
+      phone: "081298765432",
+      purpose: "SMAN 1 Banjar",
+      birthPlaceDate: "Banjar, 14 Mei 1988",
+      gender: "Perempuan",
+      religion: "Islam",
+      maritalStatus: "Kawin",
+      occupation: "Ibu Rumah Tangga",
+      address: "Jl. Tentara Pelajar No. 20 RT 002 / RW 001",
+      ktpPhotoBase64: "A".repeat(120),
+      pengantarPhotoBase64: "B".repeat(120),
+      status: "DIAJUKAN",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // SKTM Sekolah with complete parent & student fields succeeds
   await assertSucceeds(
     aliceDb.collection("letter_requests").doc("req_001").set({
       userId: ALICE_UID,
@@ -252,8 +371,19 @@ test("LetterRequest: citizen CRUD, cross-user denial, and verified admin process
       nik: "3275011234560001",
       rtRw: "RT 002 / RW 001",
       phone: "081298765432",
-      purpose: "Pengajuan beasiswa sekolah anak",
+      purpose: "SMAN 1 Banjar",
       notes: "Mohon diproses segera",
+      birthPlaceDate: "Banjar, 14 Mei 1988",
+      gender: "Perempuan",
+      religion: "Islam",
+      maritalStatus: "Kawin",
+      occupation: "Ibu Rumah Tangga",
+      address: "Jl. Tentara Pelajar No. 20 RT 002 / RW 001",
+      studentName: "Ahmad Fauzan",
+      studentNik: "3275011234569999",
+      studentBirthPlaceDate: "Banjar, 12 Maret 2011",
+      studentGender: "Laki-laki",
+      studentAddress: "Jl. Tentara Pelajar No. 20 RT 002 / RW 001",
       ktpPhotoBase64: "A".repeat(120),
       pengantarPhotoBase64: "B".repeat(120),
       status: "DIAJUKAN",

@@ -102,6 +102,13 @@ fun LayananSuratScreen(
         maritalStatus: String?,
         occupation: String?,
         address: String?,
+        domicileAddress: String?,
+        lingkungan: String?,
+        studentName: String?,
+        studentNik: String?,
+        studentBirthPlaceDate: String?,
+        studentGender: String?,
+        studentAddress: String?,
         businessField: String?,
         ktpPhotoBase64: String,
         pengantarPhotoBase64: String,
@@ -125,6 +132,13 @@ fun LayananSuratScreen(
     var maritalStatus by rememberSaveable { mutableStateOf("Kawin") }
     var occupation by rememberSaveable { mutableStateOf("") }
     var address by rememberSaveable { mutableStateOf("") }
+    var domicileAddress by rememberSaveable { mutableStateOf("") }
+    var lingkungan by rememberSaveable { mutableStateOf("") }
+    var studentName by rememberSaveable { mutableStateOf("") }
+    var studentNik by rememberSaveable { mutableStateOf("") }
+    var studentBirthPlaceDate by rememberSaveable { mutableStateOf("") }
+    var studentGender by rememberSaveable { mutableStateOf(MekarsariDirectoryData.genderOptions.first()) }
+    var studentAddress by rememberSaveable { mutableStateOf("") }
     var businessField by rememberSaveable { mutableStateOf("") }
     var purpose by rememberSaveable { mutableStateOf("") }
     var ktpPhotoBase64 by rememberSaveable { mutableStateOf<String?>(null) }
@@ -181,8 +195,20 @@ fun LayananSuratScreen(
             if (profile.nik.isNotBlank()) nik = profile.nik
             if (profile.rtRw.isNotBlank()) profileRtRw = profile.rtRw
             if (profile.phone.isNotBlank()) phone = profile.phone
-            if (profile.address.isNotBlank()) address = profile.address
+            if (profile.address.isNotBlank()) {
+                address = profile.address
+                if (domicileAddress.isBlank()) domicileAddress = profile.address
+            }
             profileHydrated = true
+        }
+    }
+
+    LaunchedEffect(selectedType) {
+        validationError = null
+        if (selectedType == LetterType.BELUM_MENIKAH) {
+            maritalStatus = "Belum Kawin"
+        } else if (selectedType == LetterType.SKTM && maritalStatus == "Belum Kawin") {
+            maritalStatus = "Kawin"
         }
     }
 
@@ -373,7 +399,15 @@ fun LayananSuratScreen(
                         OutlinedTextField(
                             value = applicantName,
                             onValueChange = { applicantName = it; validationError = null },
-                            label = { Text("Nama Lengkap Sesuai KTP") },
+                            label = {
+                                Text(
+                                    if (selectedType == LetterType.SKTM) {
+                                        "Nama Lengkap Orang Tua / Wali (Sesuai KTP)"
+                                    } else {
+                                        "Nama Lengkap Sesuai KTP"
+                                    }
+                                )
+                            },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -387,7 +421,15 @@ fun LayananSuratScreen(
                                 nik = digits
                                 validationError = null
                             },
-                            label = { Text("NIK (16 Digit)") },
+                            label = {
+                                Text(
+                                    if (selectedType == LetterType.SKTM) {
+                                        "NIK Orang Tua / Wali (16 Digit)"
+                                    } else {
+                                        "NIK (16 Digit)"
+                                    }
+                                )
+                            },
                             supportingText = { Text("${nik.length}/16 digit") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
@@ -408,7 +450,7 @@ fun LayananSuratScreen(
                                 .testTag("letter_phone_input")
                         )
 
-                        if (selectedType == LetterType.SKU) {
+                        if (selectedType.requiresExtendedIdentity) {
                             Surface(
                                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
                                 shape = RoundedCornerShape(14.dp),
@@ -419,7 +461,13 @@ fun LayananSuratScreen(
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Text(
-                                        text = "Kelengkapan Template Surat Keterangan Usaha (SKU)",
+                                        text = when (selectedType) {
+                                            LetterType.SKU -> "Kelengkapan Template Surat Keterangan Usaha (SKU)"
+                                            LetterType.BELUM_MENIKAH -> "Kelengkapan Template Surat Keterangan Belum Menikah"
+                                            LetterType.DOMISILI -> "Kelengkapan Template Surat Keterangan Domisili Penduduk"
+                                            LetterType.SKTM -> "Kelengkapan Identitas Orang Tua / Wali (SKTM Sekolah)"
+                                            else -> "Kelengkapan Identitas Surat"
+                                        },
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.SemiBold
@@ -500,7 +548,15 @@ fun LayananSuratScreen(
                                         value = occupation,
                                         onValueChange = { occupation = it.take(80); validationError = null },
                                         label = { Text("Pekerjaan") },
-                                        placeholder = { Text("Contoh: Wiraswasta / Pedagang") },
+                                        placeholder = {
+                                            Text(
+                                                if (selectedType == LetterType.SKU) {
+                                                    "Contoh: Wiraswasta / Pedagang"
+                                                } else {
+                                                    "Contoh: Karyawan Swasta / Pelajar / Ibu Rumah Tangga"
+                                                }
+                                            )
+                                        },
                                         singleLine = true,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -510,10 +566,20 @@ fun LayananSuratScreen(
                                     OutlinedTextField(
                                         value = address,
                                         onValueChange = { address = it.take(200); validationError = null },
-                                        label = { Text("Alamat Lengkap") },
-                                        placeholder = { Text("Contoh: Lingkungan / Jl. ... RT 001 / RW 001") },
+                                        label = {
+                                            Text(
+                                                if (selectedType == LetterType.DOMISILI) {
+                                                    "Alamat Asal (Sesuai KTP)"
+                                                } else {
+                                                    "Alamat Lengkap"
+                                                }
+                                            )
+                                        },
+                                        placeholder = { Text("Contoh: Jl. Tentara Pelajar No. 12 RT 001 / RW 001") },
                                         supportingText = {
-                                            Text("Kelurahan Mekarsari Kecamatan Banjar Kota Banjar")
+                                            if (selectedType != LetterType.DOMISILI) {
+                                                Text("Kelurahan Mekarsari Kecamatan Banjar Kota Banjar")
+                                            }
                                         },
                                         minLines = 2,
                                         maxLines = 3,
@@ -522,15 +588,177 @@ fun LayananSuratScreen(
                                             .testTag("sku_address_input")
                                     )
 
+                                    if (selectedType == LetterType.DOMISILI) {
+                                        if (address.isNotBlank() && domicileAddress != address) {
+                                            TextButton(
+                                                onClick = { domicileAddress = address; validationError = null },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                            ) {
+                                                Text("Salin dari alamat KTP ke alamat domisili")
+                                            }
+                                        }
+
+                                        OutlinedTextField(
+                                            value = domicileAddress,
+                                            onValueChange = { domicileAddress = it.take(200); validationError = null },
+                                            label = { Text("Alamat Domisili Saat Ini") },
+                                            placeholder = { Text("Contoh: Lingkungan Sukarame RT 002 / RW 001") },
+                                            supportingText = {
+                                                Text("Kelurahan Mekarsari Kecamatan Banjar Kota Banjar.")
+                                            },
+                                            minLines = 2,
+                                            maxLines = 3,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("domisili_address_input")
+                                        )
+
+                                        OutlinedTextField(
+                                            value = lingkungan,
+                                            onValueChange = { lingkungan = it.take(80); validationError = null },
+                                            label = { Text("Lingkungan") },
+                                            placeholder = { Text("Contoh: Sukarame / Mekarsari") },
+                                            singleLine = true,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("domisili_lingkungan_input")
+                                        )
+
+                                        OutlinedTextField(
+                                            value = profileRtRw,
+                                            onValueChange = { profileRtRw = it.take(30); validationError = null },
+                                            label = { Text("RT / RW Domisili") },
+                                            placeholder = { Text("Contoh: RT 002 / RW 001") },
+                                            singleLine = true,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("domisili_rtrw_input")
+                                        )
+
+                                        Row(
+                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            MekarsariDirectoryData.rtRwPresets.forEach { preset ->
+                                                FilterChip(
+                                                    selected = profileRtRw == preset,
+                                                    onClick = { profileRtRw = preset; validationError = null },
+                                                    label = { Text(preset) }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (selectedType == LetterType.SKU) {
+                                        OutlinedTextField(
+                                            value = businessField,
+                                            onValueChange = { businessField = it.take(150); validationError = null },
+                                            label = { Text("Bidang Usaha") },
+                                            placeholder = { Text("Contoh: Perdagangan Warung Sembako / Jasa Jahit") },
+                                            singleLine = true,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("sku_business_field_input")
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (selectedType == LetterType.SKTM) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = "Kelengkapan Data Siswa / Anak (SKTM Sekolah)",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+
                                     OutlinedTextField(
-                                        value = businessField,
-                                        onValueChange = { businessField = it.take(150); validationError = null },
-                                        label = { Text("Bidang Usaha") },
-                                        placeholder = { Text("Contoh: Perdagangan Warung Sembako / Jasa Jahit") },
+                                        value = studentName,
+                                        onValueChange = { studentName = it.take(100); validationError = null },
+                                        label = { Text("Nama Lengkap Siswa / Anak") },
+                                        placeholder = { Text("Contoh: Ahmad Fauzan") },
                                         singleLine = true,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .testTag("sku_business_field_input")
+                                            .testTag("sktm_student_name_input")
+                                    )
+
+                                    OutlinedTextField(
+                                        value = studentNik,
+                                        onValueChange = { input ->
+                                            studentNik = input.filter { it.isDigit() }.take(16)
+                                            validationError = null
+                                        },
+                                        label = { Text("NIK Siswa / Anak (16 Digit)") },
+                                        supportingText = { Text("${studentNik.length}/16 digit") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("sktm_student_nik_input")
+                                    )
+
+                                    OutlinedTextField(
+                                        value = studentBirthPlaceDate,
+                                        onValueChange = { studentBirthPlaceDate = it.take(80); validationError = null },
+                                        label = { Text("Tempat / Tanggal Lahir Siswa") },
+                                        placeholder = { Text("Contoh: Banjar, 12 Maret 2012") },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("sktm_student_ttl_input")
+                                    )
+
+                                    Column {
+                                        Text(
+                                            text = "Jenis Kelamin Siswa",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            MekarsariDirectoryData.genderOptions.forEach { option ->
+                                                FilterChip(
+                                                    selected = studentGender == option,
+                                                    onClick = { studentGender = option },
+                                                    label = { Text(option) }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (address.isNotBlank() && studentAddress != address) {
+                                        TextButton(
+                                            onClick = { studentAddress = address; validationError = null },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Text("Sama dengan alamat orang tua")
+                                        }
+                                    }
+
+                                    OutlinedTextField(
+                                        value = studentAddress,
+                                        onValueChange = { studentAddress = it.take(200); validationError = null },
+                                        label = { Text("Alamat Siswa / Anak") },
+                                        placeholder = { Text("Contoh: Jl. Tentara Pelajar No. 12 RT 001 / RW 001") },
+                                        supportingText = {
+                                            Text("Kelurahan Mekarsari Kecamatan Banjar Kota Banjar.")
+                                        },
+                                        minLines = 2,
+                                        maxLines = 3,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("sktm_student_address_input")
                                     )
                                 }
                             }
@@ -541,7 +769,14 @@ fun LayananSuratScreen(
                             onValueChange = { purpose = it.take(500); validationError = null },
                             label = { Text("Keperluan Pengajuan Surat (Tujuan)") },
                             placeholder = {
-                                Text("Contoh: Bank BJB, BRI unit Mekarsari, FIF Banjar")
+                                Text(
+                                    when (selectedType) {
+                                        LetterType.SKTM -> "Contoh: SMPN 1 Banjar, SMAN 1 Banjar, Beasiswa Kuliah"
+                                        LetterType.DOMISILI -> "Contoh: Bank BJB, Melamar Pekerjaan, Administrasi Sekolah"
+                                        LetterType.BELUM_MENIKAH -> "Contoh: KUA Kec. Banjar, Melamar Pekerjaan"
+                                        else -> "Contoh: Bank BJB, BRI unit Mekarsari, FIF Banjar"
+                                    }
+                                )
                             },
                             supportingText = {
                                 Text("Pada surat otomatis tertulis: \"Melengkapi Persyaratan Administrasi ke ...\"")
@@ -658,13 +893,23 @@ fun LayananSuratScreen(
                                 val cleanRtRw = profileRtRw.trim().takeIf { it.length >= 2 }
                                 val cleanPhone = phone.trim()
                                 val cleanPurpose = purpose.trim()
+                                val isExtended = selectedType.requiresExtendedIdentity
                                 val isSku = selectedType == LetterType.SKU
-                                val cleanBirthPlaceDate = if (isSku) birthPlaceDate.trim() else null
-                                val cleanGender = if (isSku) gender.trim() else null
-                                val cleanReligion = if (isSku) religion.trim() else null
-                                val cleanMaritalStatus = if (isSku) maritalStatus.trim() else null
-                                val cleanOccupation = if (isSku) occupation.trim() else null
-                                val cleanAddress = if (isSku) address.trim() else null
+                                val isDomisili = selectedType == LetterType.DOMISILI
+                                val isSktm = selectedType == LetterType.SKTM
+                                val cleanBirthPlaceDate = if (isExtended) birthPlaceDate.trim() else null
+                                val cleanGender = if (isExtended) gender.trim() else null
+                                val cleanReligion = if (isExtended) religion.trim() else null
+                                val cleanMaritalStatus = if (isExtended) maritalStatus.trim() else null
+                                val cleanOccupation = if (isExtended) occupation.trim() else null
+                                val cleanAddress = if (isExtended) address.trim() else null
+                                val cleanDomicileAddress = if (isDomisili) domicileAddress.trim() else null
+                                val cleanLingkungan = if (isDomisili) lingkungan.trim() else null
+                                val cleanStudentName = if (isSktm) studentName.trim() else null
+                                val cleanStudentNik = if (isSktm) studentNik.trim() else null
+                                val cleanStudentBirthPlaceDate = if (isSktm) studentBirthPlaceDate.trim() else null
+                                val cleanStudentGender = if (isSktm) studentGender.trim() else null
+                                val cleanStudentAddress = if (isSktm) studentAddress.trim() else null
                                 val cleanBusinessField = if (isSku) businessField.trim() else null
                                 val cleanKtp = ktpPhotoBase64
                                 val cleanPengantar = pengantarPhotoBase64
@@ -674,12 +919,26 @@ fun LayananSuratScreen(
                                     cleanName.length < 2 -> "Nama lengkap minimal 2 karakter."
                                     !cleanNik.matches(Regex("^[0-9]{16}$")) -> "NIK harus tepat 16 digit angka."
                                     cleanPhone.length < 6 -> "Nomor WhatsApp / HP minimal 6 digit."
-                                    isSku && (cleanBirthPlaceDate?.length ?: 0) < 3 ->
-                                        "Tempat / Tanggal Lahir wajib diisi untuk SKU."
-                                    isSku && (cleanOccupation?.length ?: 0) < 2 ->
-                                        "Pekerjaan wajib diisi untuk SKU."
-                                    isSku && (cleanAddress?.length ?: 0) < 5 ->
-                                        "Alamat lengkap wajib diisi untuk SKU."
+                                    isExtended && (cleanBirthPlaceDate?.length ?: 0) < 3 ->
+                                        "Tempat / Tanggal Lahir wajib diisi untuk ${selectedType.shortCode}."
+                                    isExtended && (cleanOccupation?.length ?: 0) < 2 ->
+                                        "Pekerjaan wajib diisi untuk ${selectedType.shortCode}."
+                                    isExtended && (cleanAddress?.length ?: 0) < 5 ->
+                                        "Alamat lengkap wajib diisi untuk ${selectedType.shortCode}."
+                                    isDomisili && (cleanDomicileAddress?.length ?: 0) < 5 ->
+                                        "Alamat domisili saat ini wajib diisi untuk Domisili."
+                                    isDomisili && (cleanLingkungan?.length ?: 0) < 2 ->
+                                        "Lingkungan domisili wajib diisi untuk Domisili."
+                                    isDomisili && cleanRtRw.isNullOrBlank() ->
+                                        "RT / RW domisili wajib diisi untuk Domisili."
+                                    isSktm && (cleanStudentName?.length ?: 0) < 2 ->
+                                        "Nama siswa/anak wajib diisi untuk SKTM Sekolah."
+                                    isSktm && !(cleanStudentNik ?: "").matches(Regex("^[0-9]{16}$")) ->
+                                        "NIK siswa/anak harus tepat 16 digit angka."
+                                    isSktm && (cleanStudentBirthPlaceDate?.length ?: 0) < 3 ->
+                                        "Tempat / Tanggal Lahir siswa wajib diisi untuk SKTM Sekolah."
+                                    isSktm && (cleanStudentAddress?.length ?: 0) < 5 ->
+                                        "Alamat siswa/anak wajib diisi untuk SKTM Sekolah."
                                     isSku && (cleanBusinessField?.length ?: 0) < 2 ->
                                         "Bidang usaha wajib diisi untuk SKU."
                                     cleanPurpose.length < 2 -> "Keperluan / tujuan surat minimal 2 karakter."
@@ -704,6 +963,13 @@ fun LayananSuratScreen(
                                         cleanMaritalStatus,
                                         cleanOccupation,
                                         cleanAddress,
+                                        cleanDomicileAddress,
+                                        cleanLingkungan,
+                                        cleanStudentName,
+                                        cleanStudentNik,
+                                        cleanStudentBirthPlaceDate,
+                                        cleanStudentGender,
+                                        cleanStudentAddress,
                                         cleanBusinessField,
                                         cleanKtp,
                                         cleanPengantar,
@@ -713,6 +979,10 @@ fun LayananSuratScreen(
                                         submittedCode = code
                                         purpose = ""
                                         businessField = ""
+                                        studentName = ""
+                                        studentNik = ""
+                                        studentBirthPlaceDate = ""
+                                        studentAddress = ""
                                         ktpPhotoBase64 = null
                                         pengantarPhotoBase64 = null
                                         usahaPhotoBase64 = null

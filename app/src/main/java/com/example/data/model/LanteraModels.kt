@@ -14,25 +14,25 @@ enum class LetterType(
     val requirements: List<String>
 ) {
     SKTM(
-        title = "Surat Keterangan Tidak Mampu",
-        shortCode = "SKTM",
+        title = "Surat Keterangan Tidak Mampu (SKTM Sekolah)",
+        shortCode = "SKTM Sekolah",
         estimatedDays = "1 Hari Kerja",
-        summary = "Untuk pengajuan beasiswa pendidikan, keringanan biaya kesehatan, atau bantuan sosial.",
+        summary = "Untuk melengkapi persyaratan administrasi sekolah, pengajuan beasiswa, atau keringanan biaya pendidikan.",
         requirements = listOf(
-            "Fotokopi e-KTP & Kartu Keluarga (KK)",
+            "Fotokopi e-KTP Orang Tua/Wali & Kartu Keluarga (KK)",
             "Surat Pengantar dari Ketua RT & RW setempat",
-            "Surat Pernyataan Kondisi Ekonomi (bermaterai bila diperlukan)"
+            "Data lengkap siswa/anak (Nama, NIK, Tempat/Tgl. Lahir, dan Alamat)"
         )
     ),
     DOMISILI(
-        title = "Surat Keterangan Domisili",
+        title = "Surat Keterangan Domisili Penduduk",
         shortCode = "Domisili",
         estimatedDays = "1 Hari Kerja",
-        summary = "Keterangan resmi tempat tinggal warga atau domisili lembaga di wilayah Kelurahan Mekarsari.",
+        summary = "Keterangan resmi tempat tinggal penduduk di wilayah Kelurahan Mekarsari sesuai pengantar RT/RW.",
         requirements = listOf(
             "Fotokopi e-KTP & Kartu Keluarga (KK)",
             "Surat Pengantar RT & RW Kelurahan Mekarsari",
-            "Bukti kepemilikan/kontrak tempat tinggal (untuk pendatang)"
+            "Alamat domisili saat ini & nama lingkungan di Kelurahan Mekarsari"
         )
     ),
     SKU(
@@ -79,6 +79,19 @@ enum class LetterType(
             "Pas foto berwarna latar merah ukuran 4x6 (untuk dibawa ke Polsek)"
         )
     );
+
+    val requiresExtendedIdentity: Boolean
+        get() = this == SKU || this == BELUM_MENIKAH || this == DOMISILI || this == SKTM
+
+    val officialDocumentTitle: String
+        get() = when (this) {
+            SKTM -> "SURAT KETERANGAN TIDAK MAMPU"
+            DOMISILI -> "SURAT KETERANGAN DOMISILI"
+            BELUM_MENIKAH -> "SURAT KETERANGAN BELUM MENIKAH"
+            SKU -> "SURAT KETERANGAN USAHA"
+            PENGANTAR_KTP_KK -> "PENGANTAR E-KTP / KARTU KELUARGA"
+            PENGANTAR_SKCK -> "SURAT PENGANTAR SKCK"
+        }
 
     companion object {
         fun fromRaw(raw: String): LetterType =
@@ -167,6 +180,13 @@ data class LetterRequest(
     val maritalStatus: String? = null,
     val occupation: String? = null,
     val address: String? = null,
+    val domicileAddress: String? = null,
+    val lingkungan: String? = null,
+    val studentName: String? = null,
+    val studentNik: String? = null,
+    val studentBirthPlaceDate: String? = null,
+    val studentGender: String? = null,
+    val studentAddress: String? = null,
     val businessField: String? = null,
     val letterNumber: String? = null,
     val signerRole: String? = null,

@@ -664,7 +664,7 @@ private fun StaffLetterCard(
                     if (item.purpose.isNotBlank()) {
                         StaffMetaLine("Keperluan", item.purpose)
                     }
-                    if (type == LetterType.SKU) {
+                    if (type.requiresExtendedIdentity) {
                         if (!item.birthPlaceDate.isNullOrBlank()) {
                             StaffMetaLine("Tempat/Tgl. Lahir", item.birthPlaceDate)
                         }
@@ -681,9 +681,37 @@ private fun StaffLetterCard(
                             StaffMetaLine("Pekerjaan", item.occupation)
                         }
                         if (!item.address.isNullOrBlank()) {
-                            StaffMetaLine("Alamat", item.address)
+                            StaffMetaLine(
+                                if (type == LetterType.DOMISILI) "Alamat Asal (KTP)" else "Alamat",
+                                item.address
+                            )
                         }
-                        if (!item.businessField.isNullOrBlank()) {
+                        if (type == LetterType.DOMISILI) {
+                            if (!item.domicileAddress.isNullOrBlank()) {
+                                StaffMetaLine("Alamat Domisili", item.domicileAddress)
+                            }
+                            if (!item.lingkungan.isNullOrBlank()) {
+                                StaffMetaLine("Lingkungan", item.lingkungan)
+                            }
+                        }
+                        if (type == LetterType.SKTM) {
+                            if (!item.studentName.isNullOrBlank()) {
+                                StaffMetaLine("Nama Siswa / Anak", item.studentName)
+                            }
+                            if (!item.studentNik.isNullOrBlank()) {
+                                StaffMetaLine("NIK Siswa", item.studentNik)
+                            }
+                            if (!item.studentBirthPlaceDate.isNullOrBlank()) {
+                                StaffMetaLine("Tempat/Tgl. Lahir Siswa", item.studentBirthPlaceDate)
+                            }
+                            if (!item.studentGender.isNullOrBlank()) {
+                                StaffMetaLine("Jenis Kelamin Siswa", item.studentGender)
+                            }
+                            if (!item.studentAddress.isNullOrBlank()) {
+                                StaffMetaLine("Alamat Siswa", item.studentAddress)
+                            }
+                        }
+                        if (type == LetterType.SKU && !item.businessField.isNullOrBlank()) {
                             StaffMetaLine("Bidang Usaha", item.businessField)
                         }
                     }

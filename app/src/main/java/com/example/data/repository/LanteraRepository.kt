@@ -205,6 +205,13 @@ class LanteraRepository(
         maritalStatus: String?,
         occupation: String?,
         address: String?,
+        domicileAddress: String?,
+        lingkungan: String?,
+        studentName: String?,
+        studentNik: String?,
+        studentBirthPlaceDate: String?,
+        studentGender: String?,
+        studentAddress: String?,
         businessField: String?,
         ktpPhotoBase64: String,
         pengantarPhotoBase64: String,
@@ -223,6 +230,13 @@ class LanteraRepository(
         val cleanMaritalStatus = maritalStatus?.trim()?.takeIf { it.isNotEmpty() }
         val cleanOccupation = occupation?.trim()?.takeIf { it.isNotEmpty() }
         val cleanAddress = address?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanDomicileAddress = domicileAddress?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanLingkungan = lingkungan?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanStudentName = studentName?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanStudentNik = studentNik?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanStudentBirthPlaceDate = studentBirthPlaceDate?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanStudentGender = studentGender?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanStudentAddress = studentAddress?.trim()?.takeIf { it.isNotEmpty() }
         val cleanBusinessField = businessField?.trim()?.takeIf { it.isNotEmpty() }
         val cleanKtp = ktpPhotoBase64.trim()
         val cleanPengantar = pengantarPhotoBase64.trim()
@@ -247,7 +261,7 @@ class LanteraRepository(
         if (cleanNotes != null && cleanNotes.length > 300) {
             return Result.failure(IllegalArgumentException("Catatan tambahan maksimal 300 karakter."))
         }
-        if (letterType == LetterType.SKU) {
+        if (letterType.requiresExtendedIdentity) {
             if (cleanBirthPlaceDate == null || cleanBirthPlaceDate.length !in 3..80) {
                 return Result.failure(IllegalArgumentException("Tempat/Tgl. Lahir wajib diisi (3–80 karakter)."))
             }
@@ -266,8 +280,38 @@ class LanteraRepository(
             if (cleanAddress == null || cleanAddress.length !in 5..200) {
                 return Result.failure(IllegalArgumentException("Alamat lengkap wajib diisi (5–200 karakter)."))
             }
+        }
+        if (letterType == LetterType.SKU) {
             if (cleanBusinessField == null || cleanBusinessField.length !in 2..150) {
                 return Result.failure(IllegalArgumentException("Bidang usaha wajib diisi (2–150 karakter)."))
+            }
+        }
+        if (letterType == LetterType.DOMISILI) {
+            if (cleanDomicileAddress == null || cleanDomicileAddress.length !in 5..200) {
+                return Result.failure(IllegalArgumentException("Alamat domisili wajib diisi (5–200 karakter)."))
+            }
+            if (cleanLingkungan == null || cleanLingkungan.length !in 2..80) {
+                return Result.failure(IllegalArgumentException("Lingkungan domisili wajib diisi (2–80 karakter)."))
+            }
+            if (cleanRtRw == null || cleanRtRw.length !in 2..30) {
+                return Result.failure(IllegalArgumentException("RT / RW domisili wajib diisi."))
+            }
+        }
+        if (letterType == LetterType.SKTM) {
+            if (cleanStudentName == null || cleanStudentName.length !in 2..100) {
+                return Result.failure(IllegalArgumentException("Nama siswa/anak wajib diisi (2–100 karakter)."))
+            }
+            if (cleanStudentNik == null || !cleanStudentNik.matches(Regex("^[0-9]{16}$"))) {
+                return Result.failure(IllegalArgumentException("NIK siswa/anak harus tepat 16 digit angka."))
+            }
+            if (cleanStudentBirthPlaceDate == null || cleanStudentBirthPlaceDate.length !in 3..80) {
+                return Result.failure(IllegalArgumentException("Tempat/Tgl. Lahir siswa/anak wajib diisi (3–80 karakter)."))
+            }
+            if (cleanStudentGender == null || cleanStudentGender.length !in 3..25) {
+                return Result.failure(IllegalArgumentException("Jenis kelamin siswa/anak wajib dipilih."))
+            }
+            if (cleanStudentAddress == null || cleanStudentAddress.length !in 5..200) {
+                return Result.failure(IllegalArgumentException("Alamat siswa/anak wajib diisi (5–200 karakter)."))
             }
         }
         if (cleanKtp.length !in 100..220_000) {
@@ -314,14 +358,27 @@ class LanteraRepository(
             if (cleanNotes != null) {
                 payload["notes"] = cleanNotes
             }
-            if (letterType == LetterType.SKU) {
+            if (letterType.requiresExtendedIdentity) {
                 cleanBirthPlaceDate?.let { payload["birthPlaceDate"] = it }
                 cleanGender?.let { payload["gender"] = it }
                 cleanReligion?.let { payload["religion"] = it }
                 cleanMaritalStatus?.let { payload["maritalStatus"] = it }
                 cleanOccupation?.let { payload["occupation"] = it }
                 cleanAddress?.let { payload["address"] = it }
+            }
+            if (letterType == LetterType.SKU) {
                 cleanBusinessField?.let { payload["businessField"] = it }
+            }
+            if (letterType == LetterType.DOMISILI) {
+                cleanDomicileAddress?.let { payload["domicileAddress"] = it }
+                cleanLingkungan?.let { payload["lingkungan"] = it }
+            }
+            if (letterType == LetterType.SKTM) {
+                cleanStudentName?.let { payload["studentName"] = it }
+                cleanStudentNik?.let { payload["studentNik"] = it }
+                cleanStudentBirthPlaceDate?.let { payload["studentBirthPlaceDate"] = it }
+                cleanStudentGender?.let { payload["studentGender"] = it }
+                cleanStudentAddress?.let { payload["studentAddress"] = it }
             }
             if (letterType == LetterType.SKU && cleanUsaha != null) {
                 payload["usahaPhotoBase64"] = cleanUsaha

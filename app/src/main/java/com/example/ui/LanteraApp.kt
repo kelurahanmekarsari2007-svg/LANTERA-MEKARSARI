@@ -1,6 +1,10 @@
 package com.example.ui
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -23,6 +27,8 @@ import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -50,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -57,7 +64,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -69,6 +79,8 @@ import com.example.data.model.ReportStatus
 import com.example.data.repository.LanteraRepository
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOut
+import com.example.ui.components.ActivityNotificationSheet
+import com.example.ui.components.FloatingActivityPopupBanner
 import com.example.ui.screens.BerandaScreen
 import com.example.ui.screens.LayananSuratScreen
 import com.example.ui.screens.PengaduanScreen
@@ -78,11 +90,16 @@ import com.example.ui.screens.RiwayatScreen
 import com.example.ui.viewmodel.ActionFeedback
 import com.example.ui.viewmodel.LanteraViewModel
 import com.example.ui.viewmodel.UiState
+import com.example.util.ActivityCategory
+import com.example.util.ActivityNotificationItem
+import com.example.util.LanteraNotificationHelper
+import com.example.util.NotificationNavigationTarget
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class LanteraTab(
@@ -99,7 +116,10 @@ enum class LanteraTab(
 }
 
 @Composable
-fun LanteraAppRoot() {
+fun LanteraAppRoot(
+    notificationNavigationTarget: NotificationNavigationTarget? = null,
+    onConsumeNotificationNavigation: () -> Unit = {}
+) {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
 
     DisposableEffect(Unit) {
@@ -115,15 +135,24 @@ fun LanteraAppRoot() {
         AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
     } else {
         key(user.uid) {
-            LanteraAuthenticatedShell(user = user)
+            LanteraAuthenticatedShell(
+                user = user,
+                notificationNavigationTarget = notificationNavigationTarget,
+                onConsumeNotificationNavigation = onConsumeNotificationNavigation
+            )
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LanteraAuthenticatedShell(user: FirebaseUser) {
+private fun LanteraAuthenticatedShell(
+    user: FirebaseUser,
+    notificationNavigationTarget: NotificationNavigationTarget?,
+    onConsumeNotificationNavigation: () -> Unit
+) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val isStaffAccount = user.email?.equals(MekarsariDirectoryData.OFFICE_EMAIL, ignoreCase = true) == true &&
@@ -153,6 +182,9 @@ private fun LanteraAuthenticatedShell(user: FirebaseUser) {
     val allLetterRequestsState by viewModel.allLetterRequestsState.collectAsStateWithLifecycle()
     val allCitizenReportsState by viewModel.allCitizenReportsState.collectAsStateWithLifecycle()
     val isSubmitting by viewModel.isSubmitting.collectAsStateWithLifecycle()
+    val notificationHistory by viewModel.notificationHistory.collectAsStateWithLifecycle()
+
+    val unreadNotificationCount = notificationHistory.count { !it.isRead }
 
     val pendingStaffCount = if (isStaffAccount) {
         val allLetters = (allLetterRequestsState as? UiState.Success)?.data.orEmpty()
@@ -168,15 +200,112 @@ private fun LanteraAuthenticatedShell(user: FirebaseUser) {
 
     var currentTab by rememberSaveable { mutableStateOf(LanteraTab.BERANDA) }
     var showStaffDesk by rememberSaveable(user.uid) { mutableStateOf(false) }
+    var showNotificationSheet by remember { mutableStateOf(false) }
+    var activeFloatingPopup by remember { mutableStateOf<ActivityNotificationItem?>(null) }
+
+    var floatingNotificationsEnabled by remember {
+        mutableStateOf(LanteraNotificationHelper.isFloatingNotificationsEnabled(context))
+    }
+    var hasSystemNotificationPermission by remember {
+        mutableStateOf(LanteraNotificationHelper.hasNotificationPermission(context))
+    }
+    var requestedNotificationPermissionOnce by rememberSaveable(user.uid) {
+        mutableStateOf(false)
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasSystemNotificationPermission = granted && LanteraNotificationHelper.hasNotificationPermission(context)
+        if (granted) {
+            viewModel.pushExternalActivityNotification(
+                title = "Notifikasi Mengambang Aktif",
+                message = "Setiap aktivitas surat & pengaduan akan muncul sebagai jendela pop-up di HP Anda.",
+                category = ActivityCategory.UMUM,
+                targetTabName = currentTab.name
+            )
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasSystemNotificationPermission = LanteraNotificationHelper.hasNotificationPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(user.uid) {
+        LanteraNotificationHelper.ensureNotificationChannel(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !LanteraNotificationHelper.hasNotificationPermission(context) &&
+            !requestedNotificationPermissionOnce
+        ) {
+            requestedNotificationPermissionOnce = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    LaunchedEffect(notificationNavigationTarget?.eventKey) {
+        val target = notificationNavigationTarget ?: return@LaunchedEffect
+        if (target.openStaffDesk && isStaffAccount) {
+            showStaffDesk = true
+        } else {
+            val matchedTab = target.targetTabName?.let { name ->
+                LanteraTab.entries.firstOrNull { it.name == name }
+            }
+            if (matchedTab != null) {
+                showStaffDesk = false
+                currentTab = matchedTab
+            }
+        }
+        onConsumeNotificationNavigation()
+    }
+
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
-        viewModel.feedback.collect { event ->
-            val msg = when (event) {
-                is ActionFeedback.Success -> event.message
-                is ActionFeedback.Error -> event.message
+        viewModel.activityNotifications.collect { item ->
+            if (floatingNotificationsEnabled) {
+                activeFloatingPopup = item
+                LanteraNotificationHelper.showHeadsUpNotification(context, item)
             }
-            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    LaunchedEffect(activeFloatingPopup?.id) {
+        if (activeFloatingPopup != null) {
+            delay(4600L)
+            activeFloatingPopup = null
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.feedback.collect { event ->
+            if (!floatingNotificationsEnabled) {
+                val msg = when (event) {
+                    is ActionFeedback.Success -> event.message
+                    is ActionFeedback.Error -> event.message
+                }
+                snackbarHostState.showSnackbar(msg)
+            }
+        }
+    }
+
+    fun navigateFromNotification(item: ActivityNotificationItem) {
+        viewModel.markNotificationRead(item.id)
+        if (item.openStaffDesk && isStaffAccount) {
+            showStaffDesk = true
+        } else {
+            val matchedTab = item.targetTabName?.let { name ->
+                LanteraTab.entries.firstOrNull { it.name == name }
+            }
+            if (matchedTab != null) {
+                showStaffDesk = false
+                currentTab = matchedTab
+            }
         }
     }
 
@@ -227,6 +356,37 @@ private fun LanteraAuthenticatedShell(user: FirebaseUser) {
                         }
                     },
                     actions = {
+                        IconButton(
+                            onClick = { showNotificationSheet = true },
+                            modifier = Modifier.testTag("topbar_notifications_button")
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (unreadNotificationCount > 0) {
+                                        Badge {
+                                            Text(
+                                                text = if (unreadNotificationCount > 99) "99+" else unreadNotificationCount.toString()
+                                            )
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (unreadNotificationCount > 0) {
+                                        Icons.Rounded.NotificationsActive
+                                    } else {
+                                        Icons.Rounded.Notifications
+                                    },
+                                    contentDescription = "Pusat Notifikasi Aktivitas",
+                                    tint = if (unreadNotificationCount > 0) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                        }
+
                         if (isStaffAccount && !showStaffDesk) {
                             IconButton(
                                 onClick = { showStaffDesk = true },
@@ -325,7 +485,12 @@ private fun LanteraAuthenticatedShell(user: FirebaseUser) {
                             onProcessReport = viewModel::processCitizenReport,
                             onSaveSigningMetadata = viewModel::saveLetterSigningMetadata,
                             onCopiedMessage = { message ->
-                                scope.launch { snackbarHostState.showSnackbar(message) }
+                                viewModel.pushExternalActivityNotification(
+                                    title = "Aktivitas Loket Petugas",
+                                    message = message,
+                                    category = ActivityCategory.PETUGAS,
+                                    openStaffDesk = true
+                                )
                             }
                         )
                     } else {
@@ -342,50 +507,118 @@ private fun LanteraAuthenticatedShell(user: FirebaseUser) {
                                 onNavigateToHistory = { currentTab = LanteraTab.RIWAYAT },
                                 onNavigateToProfile = { currentTab = LanteraTab.PROFIL }
                             )
-                        LanteraTab.SURAT -> LayananSuratScreen(
-                            defaultUserName = user.displayName ?: "",
-                            profileState = profileState,
-                            isSubmitting = isSubmitting,
-                            onSubmitLetter = viewModel::submitLetterRequest,
-                            onNavigateToHistory = { currentTab = LanteraTab.RIWAYAT }
-                        )
-                        LanteraTab.PENGADUAN -> PengaduanScreen(
-                            isSubmitting = isSubmitting,
-                            onSubmitReport = viewModel::submitCitizenReport,
-                            onNavigateToHistory = { currentTab = LanteraTab.RIWAYAT }
-                        )
-                        LanteraTab.RIWAYAT -> RiwayatScreen(
-                            letterRequestsState = letterRequestsState,
-                            citizenReportsState = citizenReportsState,
-                            isSubmitting = isSubmitting,
-                            onUpdateLetter = viewModel::updateLetterRequest,
-                            onCancelLetter = viewModel::cancelLetterRequest,
-                            onDeleteLetter = viewModel::deleteLetterRequest,
-                            onCancelReport = viewModel::cancelCitizenReport,
-                            onDeleteReport = viewModel::deleteCitizenReport,
-                            onNavigateToLetters = { currentTab = LanteraTab.SURAT },
-                            onNavigateToReports = { currentTab = LanteraTab.PENGADUAN }
-                        )
-                        LanteraTab.PROFIL -> ProfilScreen(
-                            userName = user.displayName ?: "",
-                            userEmail = user.email ?: "",
-                            userPhotoUrl = user.photoUrl?.toString(),
-                            profileState = profileState,
-                            isSubmitting = isSubmitting,
-                            onSaveProfile = { name, nik, rtRw, addr, phone, hasExisting ->
-                                viewModel.saveCitizenProfile(name, nik, rtRw, addr, phone, hasExisting)
-                            },
-                            onCopiedMessage = { message ->
-                                scope.launch { snackbarHostState.showSnackbar(message) }
-                            },
-                            onSignOutClick = {
-                                signOut(credentialManager = credentialManager, scope = scope)
-                            }
-                        )
-                    }
+                            LanteraTab.SURAT -> LayananSuratScreen(
+                                defaultUserName = user.displayName ?: "",
+                                profileState = profileState,
+                                isSubmitting = isSubmitting,
+                                onSubmitLetter = viewModel::submitLetterRequest,
+                                onNavigateToHistory = { currentTab = LanteraTab.RIWAYAT }
+                            )
+                            LanteraTab.PENGADUAN -> PengaduanScreen(
+                                isSubmitting = isSubmitting,
+                                onSubmitReport = viewModel::submitCitizenReport,
+                                onNavigateToHistory = { currentTab = LanteraTab.RIWAYAT }
+                            )
+                            LanteraTab.RIWAYAT -> RiwayatScreen(
+                                letterRequestsState = letterRequestsState,
+                                citizenReportsState = citizenReportsState,
+                                isSubmitting = isSubmitting,
+                                onUpdateLetter = viewModel::updateLetterRequest,
+                                onCancelLetter = viewModel::cancelLetterRequest,
+                                onDeleteLetter = viewModel::deleteLetterRequest,
+                                onCancelReport = viewModel::cancelCitizenReport,
+                                onDeleteReport = viewModel::deleteCitizenReport,
+                                onNavigateToLetters = { currentTab = LanteraTab.SURAT },
+                                onNavigateToReports = { currentTab = LanteraTab.PENGADUAN }
+                            )
+                            LanteraTab.PROFIL -> ProfilScreen(
+                                userName = user.displayName ?: "",
+                                userEmail = user.email ?: "",
+                                userPhotoUrl = user.photoUrl?.toString(),
+                                profileState = profileState,
+                                isSubmitting = isSubmitting,
+                                floatingNotificationsEnabled = floatingNotificationsEnabled,
+                                hasSystemNotificationPermission = hasSystemNotificationPermission,
+                                onToggleFloatingNotifications = { enabled ->
+                                    floatingNotificationsEnabled = enabled
+                                    LanteraNotificationHelper.setFloatingNotificationsEnabled(context, enabled)
+                                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        !LanteraNotificationHelper.hasNotificationPermission(context)
+                                    ) {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else if (enabled) {
+                                        viewModel.pushExternalActivityNotification(
+                                            title = "Notifikasi Mengambang Diaktifkan",
+                                            message = "Pop-up aktivitas akan muncul untuk setiap pengajuan dan pembaruan status.",
+                                            category = ActivityCategory.UMUM,
+                                            targetTabName = LanteraTab.PROFIL.name
+                                        )
+                                    }
+                                },
+                                onRequestSystemNotificationPermission = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        LanteraNotificationHelper.openNotificationSettings(context)
+                                    }
+                                },
+                                onOpenSystemNotificationSettings = {
+                                    LanteraNotificationHelper.openNotificationSettings(context)
+                                },
+                                onTestFloatingNotification = {
+                                    if (!floatingNotificationsEnabled) {
+                                        floatingNotificationsEnabled = true
+                                        LanteraNotificationHelper.setFloatingNotificationsEnabled(context, true)
+                                    }
+                                    viewModel.pushExternalActivityNotification(
+                                        title = "Uji Notifikasi Mengambang",
+                                        message = "Notifikasi pop-up LANTERA Kelurahan Mekarsari siap memberi kabar setiap aktivitas Anda.",
+                                        category = ActivityCategory.UMUM,
+                                        targetTabName = LanteraTab.RIWAYAT.name
+                                    )
+                                },
+                                onSaveProfile = { name, nik, rtRw, addr, phone, hasExisting ->
+                                    viewModel.saveCitizenProfile(name, nik, rtRw, addr, phone, hasExisting)
+                                },
+                                onCopiedMessage = { message ->
+                                    viewModel.pushExternalActivityNotification(
+                                        title = "Kontak Kelurahan Disalin",
+                                        message = message,
+                                        category = ActivityCategory.UMUM,
+                                        targetTabName = LanteraTab.PROFIL.name
+                                    )
+                                },
+                                onSignOutClick = {
+                                    signOut(credentialManager = credentialManager, scope = scope)
+                                }
+                            )
+                        }
                     }
                 }
             }
         }
+
+        FloatingActivityPopupBanner(
+            notification = activeFloatingPopup,
+            onClick = { item ->
+                activeFloatingPopup = null
+                navigateFromNotification(item)
+            },
+            onDismiss = { activeFloatingPopup = null },
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+    }
+
+    if (showNotificationSheet) {
+        ActivityNotificationSheet(
+            notifications = notificationHistory,
+            onNotificationClick = { item ->
+                showNotificationSheet = false
+                navigateFromNotification(item)
+            },
+            onMarkAllRead = { viewModel.markAllNotificationsRead() },
+            onClearAll = { viewModel.clearNotificationHistory() },
+            onDismiss = { showNotificationSheet = false }
+        )
     }
 }
